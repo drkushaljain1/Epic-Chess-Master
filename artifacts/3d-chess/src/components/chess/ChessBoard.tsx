@@ -79,14 +79,22 @@ function Square({ row, col }: SquareProps) {
         onPointerOver={(e) => { e.stopPropagation(); hoverSquare(row, col); }}
         onPointerOut={() => clearHover()}
       >
-        <boxGeometry args={[1, 0.14, 1]} />
-        <meshStandardMaterial
+        <boxGeometry args={[0.96, 0.14, 0.96]} />
+        <meshPhysicalMaterial
           color={color}
-          roughness={0.38}
-          metalness={0.08}
+          roughness={0.15}
+          metalness={0.25}
+          clearcoat={0.6}
+          clearcoatRoughness={0.15}
+          reflectivity={0.8}
           emissive={isSelected ? '#f0c030' : isKingCheck ? '#ff2244' : isValidMove ? '#ffaa22' : '#000000'}
           emissiveIntensity={isSelected ? 0.15 : isKingCheck ? 0.25 : isValidMove ? 0.06 : 0}
         />
+      </mesh>
+
+      <mesh receiveShadow position={[0, -0.02, 0]}>
+        <boxGeometry args={[1, 0.10, 1]} />
+        <meshStandardMaterial color="#1a0a04" roughness={0.5} metalness={0.4} />
       </mesh>
 
       {isValidMove && !hasPiece && (

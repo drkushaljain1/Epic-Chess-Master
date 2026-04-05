@@ -18,11 +18,18 @@ export function CameraController() {
   const animStart = useRef(0);
   const animFromAzimuth = useRef(0);
   const animToAzimuth = useRef(0);
+  const baseAzimuth = useRef(0);
 
   useEffect(() => {
     camera.position.set(0, 11, 10);
     camera.lookAt(0, 0, 0);
   }, [camera]);
+
+  useEffect(() => {
+    if (controlsRef.current) {
+      baseAzimuth.current = controlsRef.current.getAzimuthalAngle();
+    }
+  }, []);
 
   useEffect(() => {
     if (gameMode === 'pvp') return;
@@ -35,12 +42,10 @@ export function CameraController() {
       const isPlayerTurn = (gameMode === 'ai-black' && gameState.currentTurn === 'white') ||
                            (gameMode === 'ai-white' && gameState.currentTurn === 'black');
 
-      if (isPlayerTurn) {
-        animFromAzimuth.current = currentAzimuth;
-        animToAzimuth.current = currentAzimuth + 0.15;
-        animating.current = true;
-        animStart.current = performance.now();
-      }
+      animFromAzimuth.current = currentAzimuth;
+      animToAzimuth.current = isPlayerTurn ? baseAzimuth.current : baseAzimuth.current + 0.12;
+      animating.current = true;
+      animStart.current = performance.now();
     }
   }, [gameState.currentTurn, gameMode]);
 
@@ -53,6 +58,7 @@ export function CameraController() {
     if (animating.current) {
       const elapsed = (performance.now() - animStart.current) / 1200;
       if (elapsed >= 1) {
+        controlsRef.current.setAzimuthalAngle(animToAzimuth.current);
         animating.current = false;
       } else {
         const ease = easeInOutCubic(elapsed);

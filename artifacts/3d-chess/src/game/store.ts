@@ -282,6 +282,7 @@ export const useChessStore = create<ChessStore>((set, get) => ({
     const newTurnId = get().turnId + 1000;
     const { gameMode, timerPreset } = get();
     const ms = timerMs(timerPreset);
+    const shouldStartTimer = timerPreset !== 'none';
     set({
       gameState: getInitialGameState(),
       hoveredSquare: null,
@@ -295,8 +296,8 @@ export const useChessStore = create<ChessStore>((set, get) => ({
       moveAnimation: null,
       whiteTimeMs: ms,
       blackTimeMs: ms,
-      timerRunning: false,
-      lastTickTime: 0,
+      timerRunning: shouldStartTimer,
+      lastTickTime: shouldStartTimer ? performance.now() : 0,
     });
 
     if (isAITurn(gameMode, 'white')) {
