@@ -1,10 +1,15 @@
-import { EffectComposer, Bloom, ChromaticAberration, Vignette, Noise } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, ChromaticAberration, Vignette, Noise, DepthOfField } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
 import * as THREE from 'three';
 
 export function PostProcessing() {
   return (
     <EffectComposer>
+      <DepthOfField
+        focusDistance={0.02}
+        focalLength={0.06}
+        bokehScale={3}
+      />
       <Bloom
         intensity={2.0}
         luminanceThreshold={0.25}

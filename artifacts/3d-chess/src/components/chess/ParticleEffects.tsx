@@ -1,15 +1,6 @@
-import { useRef, useMemo, useEffect, useState } from 'react';
+import { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-
-interface Particle {
-  position: THREE.Vector3;
-  velocity: THREE.Vector3;
-  life: number;
-  maxLife: number;
-  size: number;
-  color: THREE.Color;
-}
 
 interface CaptureEffectProps {
   position: [number, number, number];
@@ -84,6 +75,41 @@ export function CaptureEffect({ position, color, onComplete }: CaptureEffectProp
         blending={THREE.AdditiveBlending}
       />
     </points>
+  );
+}
+
+export function CaptureFlash({ position, color }: { position: [number, number, number]; color: string }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+  const lightRef = useRef<THREE.PointLight>(null);
+  const startTime = useRef(performance.now());
+
+  useFrame(() => {
+    const elapsed = (performance.now() - startTime.current) / 1000;
+    const fade = Math.max(0, 1 - elapsed / 0.5);
+
+    if (meshRef.current) {
+      meshRef.current.scale.setScalar(1 + elapsed * 3);
+      (meshRef.current.material as THREE.MeshBasicMaterial).opacity = fade * 0.5;
+    }
+    if (lightRef.current) {
+      lightRef.current.intensity = fade * 6;
+    }
+  });
+
+  return (
+    <group position={position}>
+      <mesh ref={meshRef} position={[0, 0.2, 0]}>
+        <sphereGeometry args={[0.3, 12, 8]} />
+        <meshBasicMaterial
+          color={color}
+          transparent
+          opacity={0.5}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
+      </mesh>
+      <pointLight ref={lightRef} color={color} intensity={6} distance={3} decay={2} position={[0, 0.3, 0]} />
+    </group>
   );
 }
 

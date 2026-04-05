@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { useChessStore, GameMode, AIDifficulty } from '@/game/store';
+import { useChessStore, GameMode, AIDifficulty, TimerPreset } from '@/game/store';
 import { Color, PieceType } from '@/game/chess-logic';
-import { setSoundEnabled, isSoundEnabled } from '@/game/sound';
+import { setSoundEnabled } from '@/game/sound';
 
 const PIECE_SYMBOLS: Record<PieceType, { white: string; black: string }> = {
   king:   { white: '♔', black: '♚' },
@@ -16,16 +16,21 @@ const PIECE_VALUES: Record<PieceType, number> = {
   queen: 9, rook: 5, bishop: 3, knight: 3, pawn: 1, king: 0,
 };
 
-const PIECE_NOTATION: Record<PieceType, string> = {
-  king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: '',
-};
+function formatTime(ms: number): string {
+  if (!isFinite(ms)) return '∞';
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${min}:${sec.toString().padStart(2, '0')}`;
+}
 
 export function GameUI() {
   const {
     gameState, resetGame, toggleCoords, showCoords,
     gameMode, setGameMode, aiDifficulty, setDifficulty,
     aiThinking, promotionPending, confirmPromotion,
-    undo, stateHistory, soundEnabled, toggleSound,
+    undo, redo, stateHistory, redoHistory, soundEnabled, toggleSound,
+    timerPreset, setTimerPreset, whiteTimeMs, blackTimeMs, tickTimer,
   } = useChessStore();
   const { currentTurn, gameStatus, capturedPieces, moveHistory, winner } = gameState;
   const [showMoves, setShowMoves] = useState(false);
@@ -42,15 +47,30 @@ export function GameUI() {
     return () => clearTimeout(t);
   }, [gameStatus, currentTurn]);
 
+  useEffect(() => {
+    if (timerPreset === 'none') return;
+    const isGameOver = gameStatus === 'checkmate' || gameStatus === 'stalemate';
+    if (isGameOver) return;
+    const id = setInterval(tickTimer, 100);
+    return () => clearInterval(id);
+  }, [timerPreset, tickTimer, gameStatus]);
+
   const whiteScore = capturedPieces.black.reduce((a, p) => a + PIECE_VALUES[p.type], 0);
   const blackScore = capturedPieces.white.reduce((a, p) => a + PIECE_VALUES[p.type], 0);
   const isGameOver = gameStatus === 'checkmate' || gameStatus === 'stalemate';
   const canUndo = stateHistory.length > 0 && !isGameOver && !aiThinking;
+  const canRedo = redoHistory.length > 0 && !isGameOver && !aiThinking;
 
   return (
     <>
       <div className="fixed top-0 left-0 right-0 z-20 flex justify-center pt-3 px-3 pointer-events-none">
         <div className="bg-black/75 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-2.5 flex items-center gap-5 shadow-2xl pointer-events-auto">
+          {timerPreset !== 'none' && (
+            <div className={`font-mono text-sm px-2 py-0.5 rounded ${currentTurn === 'black' ? 'bg-purple-900/50 text-purple-200' : 'bg-black/30 text-gray-500'}`}>
+              {formatTime(blackTimeMs)}
+            </div>
+          )}
+
           <div className="text-center min-w-[180px]">
             <div className={`text-base font-bold transition-all duration-300 ${statusPulse ? 'scale-105' : 'scale-100'} ${getStatusColor(gameStatus, winner, currentTurn)}`}>
               {getStatusText(gameStatus, winner, currentTurn, aiThinking)}
@@ -59,6 +79,12 @@ export function GameUI() {
               Move {Math.ceil(moveHistory.length / 2) || 0}
             </div>
           </div>
+
+          {timerPreset !== 'none' && (
+            <div className={`font-mono text-sm px-2 py-0.5 rounded ${currentTurn === 'white' ? 'bg-amber-900/50 text-amber-200' : 'bg-black/30 text-gray-500'}`}>
+              {formatTime(whiteTimeMs)}
+            </div>
+          )}
 
           {gameMode !== 'pvp' && (
             <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium ${aiThinking ? 'bg-purple-900/50 text-purple-300 animate-pulse' : 'bg-black/30 text-gray-500'}`}>
@@ -77,6 +103,7 @@ export function GameUI() {
         score={blackScore}
         opponentScore={whiteScore}
         side="left"
+        timeMs={timerPreset !== 'none' ? blackTimeMs : undefined}
       />
 
       <PlayerPanel
@@ -87,11 +114,13 @@ export function GameUI() {
         score={whiteScore}
         opponentScore={blackScore}
         side="right"
+        timeMs={timerPreset !== 'none' ? whiteTimeMs : undefined}
       />
 
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
         <Btn onClick={resetGame}>New Game</Btn>
         <Btn onClick={undo} disabled={!canUndo}>↩ Undo</Btn>
+        <Btn onClick={redo} disabled={!canRedo}>↪ Redo</Btn>
         <Btn onClick={() => setShowSettings(s => !s)} active={showSettings}>Settings</Btn>
         <Btn onClick={() => setShowMoves(s => !s)} active={showMoves}>Moves {moveHistory.length > 0 ? `(${Math.ceil(moveHistory.length / 2)})` : ''}</Btn>
       </div>
@@ -106,6 +135,8 @@ export function GameUI() {
           toggleCoords={toggleCoords}
           soundEnabled={soundEnabled}
           toggleSound={toggleSound}
+          timerPreset={timerPreset}
+          setTimerPreset={setTimerPreset}
           onClose={() => setShowSettings(false)}
         />
       )}
@@ -169,10 +200,11 @@ function getStatusColor(status: string, winner: Color | null, turn: Color): stri
   return turn === 'white' ? 'text-amber-200' : 'text-purple-300';
 }
 
-function PlayerPanel({ color, isActive, isAI, captured, score, opponentScore, side }: {
+function PlayerPanel({ color, isActive, isAI, captured, score, opponentScore, side, timeMs }: {
   color: Color; isActive: boolean; isAI: boolean;
   captured: import('@/game/chess-logic').Piece[];
   score: number; opponentScore: number; side: 'left' | 'right';
+  timeMs?: number;
 }) {
   const isWhite = color === 'white';
   const adv = score > opponentScore ? `+${score - opponentScore}` : '';
@@ -202,6 +234,12 @@ function PlayerPanel({ color, isActive, isAI, captured, score, opponentScore, si
           </div>
         </div>
 
+        {timeMs !== undefined && (
+          <div className={`font-mono text-lg mb-2 ${isActive ? (isWhite ? 'text-amber-300' : 'text-purple-300') : 'text-gray-600'} ${timeMs < 30000 && isActive ? 'text-red-400 animate-pulse' : ''}`}>
+            {formatTime(timeMs)}
+          </div>
+        )}
+
         {isActive && (
           <div className="flex items-center gap-1.5 mb-2.5">
             <span className={`w-2 h-2 rounded-full animate-pulse ${isWhite ? 'bg-amber-400' : 'bg-purple-400'}`} />
@@ -224,16 +262,17 @@ function PlayerPanel({ color, isActive, isAI, captured, score, opponentScore, si
   );
 }
 
-function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, showCoords, toggleCoords, soundEnabled, toggleSound, onClose }: {
+function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, showCoords, toggleCoords, soundEnabled, toggleSound, timerPreset, setTimerPreset, onClose }: {
   gameMode: GameMode; setGameMode: (m: GameMode) => void;
   aiDifficulty: AIDifficulty; setDifficulty: (d: AIDifficulty) => void;
   showCoords: boolean; toggleCoords: () => void;
   soundEnabled: boolean; toggleSound: () => void;
+  timerPreset: TimerPreset; setTimerPreset: (p: TimerPreset) => void;
   onClose: () => void;
 }) {
   return (
     <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 w-80">
-      <div className="bg-black/90 backdrop-blur-xl border border-white/12 rounded-2xl p-5 shadow-2xl">
+      <div className="bg-black/90 backdrop-blur-xl border border-white/12 rounded-2xl p-5 shadow-2xl max-h-[70vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4">
           <h3 className="text-white font-bold text-sm">Settings</h3>
           <button onClick={onClose} className="text-gray-500 hover:text-white text-lg leading-none">×</button>
@@ -263,6 +302,17 @@ function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, sho
               </div>
             </div>
           )}
+
+          <div>
+            <div className="text-xs text-gray-500 uppercase tracking-wider mb-2">Timer</div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {(['none', '1+0', '3+0', '5+0', '10+0'] as TimerPreset[]).map(p => (
+                <button key={p} onClick={() => setTimerPreset(p)}
+                  className={`text-xs py-2 rounded-lg border transition-all ${timerPreset === p ? 'bg-green-700/60 border-green-400/50 text-white' : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'}`}
+                >{p === 'none' ? 'Off' : p}</button>
+              ))}
+            </div>
+          </div>
 
           <div className="flex items-center justify-between">
             <span className="text-xs text-gray-400">Board coordinates</span>
@@ -329,15 +379,7 @@ function MoveHistory({ moves, onClose }: { moves: import('@/game/chess-logic').M
 
   function fmt(move?: import('@/game/chess-logic').Move): string {
     if (!move) return '';
-    const f = 'abcdefgh';
-    const r = '87654321';
-    if (move.isCastling) return move.to.col > move.from.col ? 'O-O' : 'O-O-O';
-    const piece = PIECE_NOTATION[move.piece.type];
-    const cap = move.captured ? 'x' : '';
-    const fromFile = move.piece.type === 'pawn' && move.captured ? f[move.from.col] : '';
-    const dest = `${f[move.to.col]}${r[move.to.row]}`;
-    const promo = move.isPromotion ? `=${PIECE_NOTATION[move.promoteTo || 'queen']}` : '';
-    return `${piece}${fromFile}${cap}${dest}${promo}`;
+    return move.san || '???';
   }
 
   return (
@@ -370,7 +412,7 @@ function MoveHistory({ moves, onClose }: { moves: import('@/game/chess-logic').M
 function GameOverOverlay({ status, winner, onReset }: { status: string; winner: Color | null; onReset: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md">
-      <div className="bg-[#0a0618] border border-purple-500/40 rounded-3xl p-10 text-center shadow-2xl max-w-xs mx-4 animate-in fade-in zoom-in duration-500">
+      <div className="bg-[#0a0618] border border-purple-500/40 rounded-3xl p-10 text-center shadow-2xl max-w-xs mx-4">
         <div className="text-7xl mb-5 animate-bounce">
           {status === 'checkmate' ? (winner === 'white' ? '♔' : '♚') : '🤝'}
         </div>

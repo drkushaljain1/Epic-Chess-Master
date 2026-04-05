@@ -1,11 +1,11 @@
-import { useMemo, useRef, useState, useCallback } from 'react';
+import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useChessStore } from '@/game/store';
 import { ChessPiece } from './ChessPiece';
 import { findKing } from '@/game/chess-logic';
-import { CaptureEffect } from './ParticleEffects';
+import { CaptureEffect, CaptureFlash } from './ParticleEffects';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
@@ -194,20 +194,20 @@ function CoordLabels() {
 }
 
 export function ChessBoard() {
-  const { gameState, lastCapturePos } = useChessStore();
+  const { gameState, lastCapturePos, captureVersion } = useChessStore();
   const { board, selectedSquare, lastMove } = gameState;
   const [captureEffects, setCaptureEffects] = useState<{ id: number; pos: [number, number, number]; color: string }[]>([]);
   const effectIdRef = useRef(0);
+  const prevCaptureVersion = useRef(0);
 
-  const prevCapturePos = useRef<[number, number, number] | null>(null);
-  if (lastCapturePos && lastCapturePos !== prevCapturePos.current) {
-    prevCapturePos.current = lastCapturePos;
-    const capColor = gameState.currentTurn === 'white' ? '#ff4466' : '#ffaa22';
-    const id = ++effectIdRef.current;
-    setTimeout(() => {
+  useEffect(() => {
+    if (captureVersion > prevCaptureVersion.current && lastCapturePos) {
+      prevCaptureVersion.current = captureVersion;
+      const capColor = gameState.currentTurn === 'white' ? '#ff4466' : '#ffaa22';
+      const id = ++effectIdRef.current;
       setCaptureEffects(prev => [...prev, { id, pos: lastCapturePos, color: capColor }]);
-    }, 0);
-  }
+    }
+  }, [captureVersion, lastCapturePos, gameState.currentTurn]);
 
   const removeCaptureEffect = useCallback((id: number) => {
     setCaptureEffects(prev => prev.filter(e => e.id !== id));
@@ -258,7 +258,10 @@ export function ChessBoard() {
       })}
 
       {captureEffects.map(({ id, pos, color }) => (
-        <CaptureEffect key={id} position={pos} color={color} onComplete={() => removeCaptureEffect(id)} />
+        <group key={id}>
+          <CaptureEffect position={pos} color={color} onComplete={() => removeCaptureEffect(id)} />
+          <CaptureFlash position={pos} color={color} />
+        </group>
       ))}
     </group>
   );

@@ -8,10 +8,11 @@ import {
   PieceType,
 } from './chess-logic';
 import { getBestMove } from './ai';
-import { playSound, SoundEvent } from './sound';
+import { playSound } from './sound';
 
 export type GameMode = 'pvp' | 'ai-white' | 'ai-black';
 export type AIDifficulty = 'easy' | 'medium' | 'hard';
+export type TimerPreset = 'none' | '1+0' | '3+0' | '5+0' | '10+0';
 
 interface MoveAnimation {
   pieceId: string;
@@ -30,10 +31,17 @@ interface ChessStore {
   aiDifficulty: AIDifficulty;
   aiThinking: boolean;
   lastCapturePos: [number, number, number] | null;
+  captureVersion: number;
   turnId: number;
   soundEnabled: boolean;
   stateHistory: GameState[];
+  redoHistory: GameState[];
   moveAnimation: MoveAnimation | null;
+  timerPreset: TimerPreset;
+  whiteTimeMs: number;
+  blackTimeMs: number;
+  timerRunning: boolean;
+  lastTickTime: number;
 
   selectSquare: (row: number, col: number) => void;
   hoverSquare: (row: number, col: number) => void;
@@ -44,8 +52,11 @@ interface ChessStore {
   setDifficulty: (d: AIDifficulty) => void;
   confirmPromotion: (pieceType: PieceType) => void;
   undo: () => void;
+  redo: () => void;
   toggleSound: () => void;
   clearAnimation: () => void;
+  setTimerPreset: (p: TimerPreset) => void;
+  tickTimer: () => void;
 }
 
 function getAIDepth(difficulty: AIDifficulty): number {
@@ -64,6 +75,16 @@ function isAITurn(gameMode: GameMode, turn: Color): boolean {
 
 function toWorld(row: number, col: number): [number, number, number] {
   return [col - 3.5, 0.07, row - 3.5];
+}
+
+function timerMs(preset: TimerPreset): number {
+  switch (preset) {
+    case 'none': return Infinity;
+    case '1+0': return 60_000;
+    case '3+0': return 180_000;
+    case '5+0': return 300_000;
+    case '10+0': return 600_000;
+  }
 }
 
 function emitSound(state: GameState, hadCapture: boolean) {
@@ -114,8 +135,11 @@ function scheduleAIMove(get: () => ChessStore, set: (partial: Partial<ChessStore
         aiThinking: false,
         turnId: currentTurnId + 1,
         lastCapturePos: capturedByAI ? [bestMove.to.col - 3.5, 0.06, bestMove.to.row - 3.5] : null,
+        captureVersion: capturedByAI ? get().captureVersion + 1 : get().captureVersion,
         stateHistory: [...get().stateHistory, latestState],
+        redoHistory: [],
         moveAnimation: anim,
+        lastTickTime: performance.now(),
       });
       emitSound(aiState, !!capturedByAI);
     } else {
@@ -133,10 +157,17 @@ export const useChessStore = create<ChessStore>((set, get) => ({
   aiDifficulty: 'medium',
   aiThinking: false,
   lastCapturePos: null,
+  captureVersion: 0,
   turnId: 0,
   soundEnabled: true,
   stateHistory: [],
+  redoHistory: [],
   moveAnimation: null,
+  timerPreset: 'none',
+  whiteTimeMs: Infinity,
+  blackTimeMs: Infinity,
+  timerRunning: false,
+  lastTickTime: 0,
 
   selectSquare: (row, col) => {
     const { gameState, promotionPending, gameMode } = get();
@@ -178,9 +209,13 @@ export const useChessStore = create<ChessStore>((set, get) => ({
           gameState: newState,
           promotionPending: null,
           lastCapturePos: capturePos,
+          captureVersion: capturedPiece ? get().captureVersion + 1 : get().captureVersion,
           turnId: newTurnId,
           stateHistory: [...get().stateHistory, gameState],
+          redoHistory: [],
           moveAnimation: anim,
+          timerRunning: true,
+          lastTickTime: performance.now(),
         });
         emitSound(newState, !!capturedPiece);
         scheduleAIMove(get, set as any);
@@ -228,6 +263,8 @@ export const useChessStore = create<ChessStore>((set, get) => ({
       promotionPending: null,
       turnId: newTurnId,
       stateHistory: [...get().stateHistory, gameState],
+      redoHistory: [],
+      lastTickTime: performance.now(),
     });
     playSound('promote');
     scheduleAIMove(get, set as any);
@@ -243,16 +280,23 @@ export const useChessStore = create<ChessStore>((set, get) => ({
 
   resetGame: () => {
     const newTurnId = get().turnId + 1000;
-    const { gameMode } = get();
+    const { gameMode, timerPreset } = get();
+    const ms = timerMs(timerPreset);
     set({
       gameState: getInitialGameState(),
       hoveredSquare: null,
       promotionPending: null,
       aiThinking: false,
       lastCapturePos: null,
+      captureVersion: 0,
       turnId: newTurnId,
       stateHistory: [],
+      redoHistory: [],
       moveAnimation: null,
+      whiteTimeMs: ms,
+      blackTimeMs: ms,
+      timerRunning: false,
+      lastTickTime: 0,
     });
 
     if (isAITurn(gameMode, 'white')) {
@@ -271,11 +315,18 @@ export const useChessStore = create<ChessStore>((set, get) => ({
     const newHistory = stateHistory.slice(0, -popCount);
     const restoredState = stateHistory[stateHistory.length - popCount];
 
+    const redoStates: GameState[] = [];
+    for (let i = stateHistory.length - popCount; i < stateHistory.length; i++) {
+      redoStates.push(stateHistory[i]);
+    }
+    redoStates.push(gameState);
+
     const newTurnId = get().turnId + 1;
     set({
       gameState: { ...restoredState, selectedSquare: null, validMoves: [] },
       turnId: newTurnId,
       stateHistory: newHistory,
+      redoHistory: [...redoStates, ...get().redoHistory],
       aiThinking: false,
       lastCapturePos: null,
       promotionPending: null,
@@ -284,13 +335,85 @@ export const useChessStore = create<ChessStore>((set, get) => ({
     playSound('undo');
   },
 
+  redo: () => {
+    const { redoHistory, gameMode, gameState } = get();
+    if (redoHistory.length === 0) return;
+
+    let takeCount = 1;
+    if (gameMode !== 'pvp') {
+      takeCount = Math.min(redoHistory.length, 2);
+    }
+
+    const toRestore = redoHistory.slice(0, takeCount);
+    const newRedo = redoHistory.slice(takeCount);
+    const finalState = toRestore[toRestore.length - 1];
+
+    const newHistory = [...get().stateHistory, gameState];
+    for (let i = 0; i < toRestore.length - 1; i++) {
+      newHistory.push(toRestore[i]);
+    }
+
+    const newTurnId = get().turnId + 1;
+    set({
+      gameState: { ...finalState, selectedSquare: null, validMoves: [] },
+      turnId: newTurnId,
+      stateHistory: newHistory,
+      redoHistory: newRedo,
+      aiThinking: false,
+      lastCapturePos: null,
+      promotionPending: null,
+      moveAnimation: null,
+    });
+    playSound('move');
+  },
+
   toggleCoords: () => set(s => ({ showCoords: !s.showCoords })),
-  toggleSound: () => set(s => {
-    const next = !s.soundEnabled;
-    return { soundEnabled: next };
-  }),
+  toggleSound: () => set(s => ({ soundEnabled: !s.soundEnabled })),
 
   clearAnimation: () => set({ moveAnimation: null }),
+
+  setTimerPreset: (timerPreset) => {
+    set({ timerPreset });
+    get().resetGame();
+  },
+
+  tickTimer: () => {
+    const { timerRunning, timerPreset, gameState, lastTickTime } = get();
+    if (!timerRunning || timerPreset === 'none') return;
+    if (gameState.gameStatus === 'checkmate' || gameState.gameStatus === 'stalemate') return;
+
+    const now = performance.now();
+    if (lastTickTime === 0) { set({ lastTickTime: now }); return; }
+    const delta = now - lastTickTime;
+
+    if (gameState.currentTurn === 'white') {
+      const next = get().whiteTimeMs - delta;
+      if (next <= 0) {
+        set({
+          whiteTimeMs: 0,
+          timerRunning: false,
+          lastTickTime: now,
+          gameState: { ...gameState, gameStatus: 'checkmate', winner: 'black' },
+        });
+        playSound('gameOver');
+      } else {
+        set({ whiteTimeMs: next, lastTickTime: now });
+      }
+    } else {
+      const next = get().blackTimeMs - delta;
+      if (next <= 0) {
+        set({
+          blackTimeMs: 0,
+          timerRunning: false,
+          lastTickTime: now,
+          gameState: { ...gameState, gameStatus: 'checkmate', winner: 'white' },
+        });
+        playSound('gameOver');
+      } else {
+        set({ blackTimeMs: next, lastTickTime: now });
+      }
+    }
+  },
 
   setGameMode: (gameMode) => {
     set({ gameMode });

@@ -140,16 +140,27 @@ function RuneRing({ index }: { index: number }) {
   );
 }
 
+const PILLAR_POSITIONS: [number, number, number][] = [
+  [-6.5, 0, -6.5],
+  [6.5, 0, -6.5],
+  [-6.5, 0, 6.5],
+  [6.5, 0, 6.5],
+];
+const PILLAR_COLORS = ['#5533ff','#ff2255','#22ffbb','#ffbb22'];
+
 export function MysticPillars() {
-  const positions: [number, number, number][] = [[-6.5, 0, -6.5],[6.5, 0, -6.5],[-6.5, 0, 6.5],[6.5, 0, 6.5]];
-  return <>{positions.map((p, i) => <MysticPillar key={i} position={p} index={i} />)}</>;
+  return (
+    <>
+      {PILLAR_POSITIONS.map((p, i) => <MysticPillar key={i} position={p} index={i} />)}
+      <PillarConnectorBeams />
+    </>
+  );
 }
 
 function MysticPillar({ position, index }: { position: [number, number, number]; index: number }) {
   const glowRef  = useRef<THREE.Mesh>(null);
   const lightRef = useRef<THREE.PointLight>(null);
-  const colors   = ['#5533ff','#ff2255','#22ffbb','#ffbb22'];
-  const col      = colors[index];
+  const col      = PILLAR_COLORS[index];
 
   useFrame((s) => {
     const t = s.clock.elapsedTime + index * Math.PI * 0.5;
@@ -198,6 +209,103 @@ function EnergyBeam({ color, pillarIndex }: { color: string; pillarIndex: number
     <mesh ref={ref} position={[0, 12, 0]}>
       <cylinderGeometry args={[0.02, 0.15, 20, 8]} />
       <meshBasicMaterial color={color} transparent opacity={0.05} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
+function PillarConnectorBeams() {
+  const connections: [number, number][] = [[0,1],[1,3],[3,2],[2,0],[0,3],[1,2]];
+
+  return (
+    <>
+      {connections.map(([a, b], i) => (
+        <ConnectorBeam key={i} from={PILLAR_POSITIONS[a]} to={PILLAR_POSITIONS[b]} color={PILLAR_COLORS[a]} index={i} />
+      ))}
+    </>
+  );
+}
+
+function ConnectorBeam({ from, to, color, index }: { from: [number, number, number]; to: [number, number, number]; color: string; index: number }) {
+  const meshRef = useRef<THREE.Mesh>(null);
+
+  const { midPoint, length, rotation } = useMemo(() => {
+    const fx = from[0], fz = from[2], fy = 4.6;
+    const tx = to[0], tz = to[2], ty = 4.6;
+    const mx = (fx + tx) / 2, my = (fy + ty) / 2, mz = (fz + tz) / 2;
+    const dx = tx - fx, dz = tz - fz;
+    const len = Math.sqrt(dx * dx + dz * dz);
+    const angle = Math.atan2(dz, dx);
+    return {
+      midPoint: [mx, my, mz] as [number, number, number],
+      length: len,
+      rotation: [0, 0, Math.PI / 2] as [number, number, number],
+    };
+  }, [from, to]);
+
+  const yRot = useMemo(() => {
+    const dx = to[0] - from[0], dz = to[2] - from[2];
+    return -Math.atan2(dz, dx);
+  }, [from, to]);
+
+  useFrame((s) => {
+    if (!meshRef.current) return;
+    const t = s.clock.elapsedTime;
+    const mat = meshRef.current.material as THREE.MeshBasicMaterial;
+    mat.opacity = 0.03 + Math.sin(t * 1.5 + index * 0.8) * 0.02;
+  });
+
+  return (
+    <mesh ref={meshRef} position={midPoint} rotation={[0, yRot, Math.PI / 2]}>
+      <cylinderGeometry args={[0.015, 0.015, length, 6]} />
+      <meshBasicMaterial color={color} transparent opacity={0.04} blending={THREE.AdditiveBlending} depthWrite={false} />
+    </mesh>
+  );
+}
+
+export function VolumetricShafts() {
+  const groupRef = useRef<THREE.Group>(null);
+
+  useFrame((s) => {
+    if (!groupRef.current) return;
+    groupRef.current.rotation.y = s.clock.elapsedTime * 0.008;
+  });
+
+  return (
+    <group ref={groupRef}>
+      {[0, 1, 2].map(i => (
+        <LightShaft key={i} index={i} />
+      ))}
+    </group>
+  );
+}
+
+function LightShaft({ index }: { index: number }) {
+  const ref = useRef<THREE.Mesh>(null);
+  const angle = (index / 3) * Math.PI * 2 + 0.3;
+  const colors = ['#220055', '#441188', '#110044'];
+
+  useFrame((s) => {
+    if (!ref.current) return;
+    const t = s.clock.elapsedTime;
+    const mat = ref.current.material as THREE.MeshBasicMaterial;
+    mat.opacity = 0.015 + Math.sin(t * 0.4 + index * 2) * 0.008;
+  });
+
+  return (
+    <mesh
+      ref={ref}
+      position={[Math.cos(angle) * 8, 15, Math.sin(angle) * 8]}
+      rotation={[0, 0, 0.3 + index * 0.15]}
+    >
+      <coneGeometry args={[3, 30, 6, 1, true]} />
+      <meshBasicMaterial
+        color={colors[index]}
+        transparent
+        opacity={0.02}
+        side={THREE.DoubleSide}
+        blending={THREE.AdditiveBlending}
+        depthWrite={false}
+      />
     </mesh>
   );
 }

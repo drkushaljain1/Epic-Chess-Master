@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { CanvasErrorBoundary } from '@/components/chess/ErrorBoundary';
 import { ChessBoard } from '@/components/chess/ChessBoard';
-import { GameEnvironment, StarField, GroundPlane, MysticPillars, NebulaCloud } from '@/components/chess/Environment';
+import { GameEnvironment, StarField, GroundPlane, MysticPillars, NebulaCloud, VolumetricShafts } from '@/components/chess/Environment';
 import { AmbientParticles, BoardGlow } from '@/components/chess/ParticleEffects';
 import { PostProcessing } from '@/components/chess/PostProcessing';
 import { GameUI } from '@/components/chess/GameUI';
@@ -31,6 +31,7 @@ function Scene() {
       <GroundPlane />
       <MysticPillars />
       <NebulaCloud />
+      <VolumetricShafts />
       <AmbientParticles />
       <BoardGlow />
       <ChessBoard />
