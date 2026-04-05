@@ -12,7 +12,7 @@ import { playSound } from './sound';
 
 export type GameMode = 'pvp' | 'ai-white' | 'ai-black';
 export type AIDifficulty = 'easy' | 'medium' | 'hard';
-export type TimerPreset = 'none' | '1+0' | '3+0' | '5+0' | '10+0';
+export type TimerPreset = 'none' | '3+0' | '5+0' | '10+0' | '15+0';
 
 interface MoveAnimation {
   pieceId: string;
@@ -80,10 +80,10 @@ function toWorld(row: number, col: number): [number, number, number] {
 function timerMs(preset: TimerPreset): number {
   switch (preset) {
     case 'none': return Infinity;
-    case '1+0': return 60_000;
     case '3+0': return 180_000;
     case '5+0': return 300_000;
     case '10+0': return 600_000;
+    case '15+0': return 900_000;
   }
 }
 

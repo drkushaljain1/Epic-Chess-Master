@@ -306,7 +306,7 @@ function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, sho
           <div>
             <div className="text-xs text-gray-500 uppercase tracking-wider mb-2">Timer</div>
             <div className="grid grid-cols-5 gap-1.5">
-              {(['none', '1+0', '3+0', '5+0', '10+0'] as TimerPreset[]).map(p => (
+              {(['none', '3+0', '5+0', '10+0', '15+0'] as TimerPreset[]).map(p => (
                 <button key={p} onClick={() => setTimerPreset(p)}
                   className={`text-xs py-2 rounded-lg border transition-all ${timerPreset === p ? 'bg-green-700/60 border-green-400/50 text-white' : 'bg-black/40 border-white/10 text-gray-400 hover:text-white'}`}
                 >{p === 'none' ? 'Off' : p}</button>
