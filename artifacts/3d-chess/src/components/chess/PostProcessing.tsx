@@ -1,4 +1,4 @@
-import { EffectComposer, Bloom, ChromaticAberration, Vignette } from '@react-three/postprocessing';
+import { EffectComposer, Bloom, ChromaticAberration, Vignette, Noise } from '@react-three/postprocessing';
 import { BlendFunction } from 'postprocessing';
 import * as THREE from 'three';
 
@@ -6,21 +6,25 @@ export function PostProcessing() {
   return (
     <EffectComposer>
       <Bloom
-        intensity={1.8}
-        luminanceThreshold={0.3}
+        intensity={2.0}
+        luminanceThreshold={0.25}
         luminanceSmoothing={0.9}
         mipmapBlur
-        radius={0.4}
+        radius={0.5}
       />
       <ChromaticAberration
         blendFunction={BlendFunction.NORMAL}
-        offset={new THREE.Vector2(0.0008, 0.0008)}
+        offset={new THREE.Vector2(0.0006, 0.0006)}
         radialModulation={false}
         modulationOffset={0}
       />
+      <Noise
+        blendFunction={BlendFunction.SOFT_LIGHT}
+        opacity={0.12}
+      />
       <Vignette
-        offset={0.4}
-        darkness={0.7}
+        offset={0.35}
+        darkness={0.75}
         eskil={false}
         blendFunction={BlendFunction.NORMAL}
       />

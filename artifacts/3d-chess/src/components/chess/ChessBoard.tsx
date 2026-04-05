@@ -1,10 +1,11 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, useState, useCallback } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useChessStore } from '@/game/store';
 import { ChessPiece } from './ChessPiece';
 import { findKing } from '@/game/chess-logic';
+import { CaptureEffect } from './ParticleEffects';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
@@ -43,7 +44,6 @@ function Square({ row, col }: SquareProps) {
   const isLastMoveTo   = lastMove && lastMove.to.row === row && lastMove.to.col === col;
   const hasPiece     = !!board[row][col].piece;
 
-  // King in check highlight
   const kingPos = (gameStatus === 'check' || gameStatus === 'checkmate')
     ? findKing(board, currentTurn)
     : null;
@@ -89,7 +89,6 @@ function Square({ row, col }: SquareProps) {
         />
       </mesh>
 
-      {/* Valid move — dot for empty square */}
       {isValidMove && !hasPiece && (
         <mesh position={[0, 0.09, 0]}>
           <cylinderGeometry args={[0.17, 0.17, 0.03, 16]} />
@@ -97,7 +96,6 @@ function Square({ row, col }: SquareProps) {
         </mesh>
       )}
 
-      {/* Capture ring */}
       {isValidMove && hasPiece && (
         <mesh position={[0, 0.08, 0]}>
           <torusGeometry args={[0.41, 0.055, 8, 20]} />
@@ -109,18 +107,50 @@ function Square({ row, col }: SquareProps) {
 }
 
 function BoardFrame() {
+  const edgeRef = useRef<THREE.Mesh>(null);
+
+  useFrame((state) => {
+    if (!edgeRef.current) return;
+    const mat = edgeRef.current.material as THREE.MeshStandardMaterial;
+    mat.emissiveIntensity = 0.25 + Math.sin(state.clock.elapsedTime * 0.8) * 0.08;
+  });
+
   return (
     <>
-      {/* Base slab */}
       <mesh receiveShadow castShadow position={[0, -0.14, 0]}>
         <boxGeometry args={[9.6, 0.26, 9.6]} />
         <meshStandardMaterial color="#3a1e08" roughness={0.5} metalness={0.3} />
       </mesh>
-      {/* Inlay border ring */}
-      <mesh position={[0, -0.02, 0]}>
+      <mesh ref={edgeRef} position={[0, -0.02, 0]}>
         <boxGeometry args={[9.4, 0.04, 9.4]} />
         <meshStandardMaterial color="#6a3418" roughness={0.25} metalness={0.6} emissive="#2a0e02" emissiveIntensity={0.3} />
       </mesh>
+
+      {[[-4.55, 0], [4.55, 0], [0, -4.55], [0, 4.55]].map(([x, z], i) => (
+        <mesh key={i} position={[x, 0.02, z]} castShadow>
+          <boxGeometry args={[i < 2 ? 0.3 : 9.6, 0.18, i < 2 ? 9.6 : 0.3]} />
+          <meshStandardMaterial
+            color="#2a0f04"
+            roughness={0.3}
+            metalness={0.7}
+            emissive="#331100"
+            emissiveIntensity={0.15}
+          />
+        </mesh>
+      ))}
+
+      {[[-4.55, -4.55], [4.55, -4.55], [-4.55, 4.55], [4.55, 4.55]].map(([x, z], i) => (
+        <mesh key={`corner-${i}`} position={[x, 0.06, z]} castShadow>
+          <cylinderGeometry args={[0.22, 0.28, 0.28, 12]} />
+          <meshStandardMaterial
+            color="#1a0806"
+            roughness={0.25}
+            metalness={0.8}
+            emissive="#551100"
+            emissiveIntensity={0.2}
+          />
+        </mesh>
+      ))}
     </>
   );
 }
@@ -164,8 +194,24 @@ function CoordLabels() {
 }
 
 export function ChessBoard() {
-  const { gameState } = useChessStore();
+  const { gameState, lastCapturePos } = useChessStore();
   const { board, selectedSquare, lastMove } = gameState;
+  const [captureEffects, setCaptureEffects] = useState<{ id: number; pos: [number, number, number]; color: string }[]>([]);
+  const effectIdRef = useRef(0);
+
+  const prevCapturePos = useRef<[number, number, number] | null>(null);
+  if (lastCapturePos && lastCapturePos !== prevCapturePos.current) {
+    prevCapturePos.current = lastCapturePos;
+    const capColor = gameState.currentTurn === 'white' ? '#ff4466' : '#ffaa22';
+    const id = ++effectIdRef.current;
+    setTimeout(() => {
+      setCaptureEffects(prev => [...prev, { id, pos: lastCapturePos, color: capColor }]);
+    }, 0);
+  }
+
+  const removeCaptureEffect = useCallback((id: number) => {
+    setCaptureEffects(prev => prev.filter(e => e.id !== id));
+  }, []);
 
   const squares = useMemo(() => {
     const r = [];
@@ -201,6 +247,7 @@ export function ChessBoard() {
         return (
           <ChessPiece
             key={piece.id}
+            pieceId={piece.id}
             type={piece.type}
             color={piece.color}
             position={[x, 0.07, z]}
@@ -209,6 +256,10 @@ export function ChessBoard() {
           />
         );
       })}
+
+      {captureEffects.map(({ id, pos, color }) => (
+        <CaptureEffect key={id} position={pos} color={color} onComplete={() => removeCaptureEffect(id)} />
+      ))}
     </group>
   );
 }

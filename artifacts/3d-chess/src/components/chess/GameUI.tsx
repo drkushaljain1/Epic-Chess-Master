@@ -1,6 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useChessStore, GameMode, AIDifficulty } from '@/game/store';
 import { Color, PieceType } from '@/game/chess-logic';
+import { setSoundEnabled, isSoundEnabled } from '@/game/sound';
 
 const PIECE_SYMBOLS: Record<PieceType, { white: string; black: string }> = {
   king:   { white: '♔', black: '♚' },
@@ -15,16 +16,25 @@ const PIECE_VALUES: Record<PieceType, number> = {
   queen: 9, rook: 5, bishop: 3, knight: 3, pawn: 1, king: 0,
 };
 
+const PIECE_NOTATION: Record<PieceType, string> = {
+  king: 'K', queen: 'Q', rook: 'R', bishop: 'B', knight: 'N', pawn: '',
+};
+
 export function GameUI() {
   const {
     gameState, resetGame, toggleCoords, showCoords,
     gameMode, setGameMode, aiDifficulty, setDifficulty,
     aiThinking, promotionPending, confirmPromotion,
+    undo, stateHistory, soundEnabled, toggleSound,
   } = useChessStore();
   const { currentTurn, gameStatus, capturedPieces, moveHistory, winner } = gameState;
   const [showMoves, setShowMoves] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [statusPulse, setStatusPulse] = useState(false);
+
+  useEffect(() => {
+    setSoundEnabled(soundEnabled);
+  }, [soundEnabled]);
 
   useEffect(() => {
     setStatusPulse(true);
@@ -35,15 +45,18 @@ export function GameUI() {
   const whiteScore = capturedPieces.black.reduce((a, p) => a + PIECE_VALUES[p.type], 0);
   const blackScore = capturedPieces.white.reduce((a, p) => a + PIECE_VALUES[p.type], 0);
   const isGameOver = gameStatus === 'checkmate' || gameStatus === 'stalemate';
+  const canUndo = stateHistory.length > 0 && !isGameOver && !aiThinking;
 
   return (
     <>
-      {/* Top center bar */}
       <div className="fixed top-0 left-0 right-0 z-20 flex justify-center pt-3 px-3 pointer-events-none">
         <div className="bg-black/75 backdrop-blur-xl border border-white/10 rounded-2xl px-6 py-2.5 flex items-center gap-5 shadow-2xl pointer-events-auto">
           <div className="text-center min-w-[180px]">
             <div className={`text-base font-bold transition-all duration-300 ${statusPulse ? 'scale-105' : 'scale-100'} ${getStatusColor(gameStatus, winner, currentTurn)}`}>
               {getStatusText(gameStatus, winner, currentTurn, aiThinking)}
+            </div>
+            <div className="text-[10px] text-gray-600 mt-0.5">
+              Move {Math.ceil(moveHistory.length / 2) || 0}
             </div>
           </div>
 
@@ -56,7 +69,6 @@ export function GameUI() {
         </div>
       </div>
 
-      {/* Left panel — Black */}
       <PlayerPanel
         color="black"
         isActive={currentTurn === 'black' && !isGameOver && !aiThinking}
@@ -67,7 +79,6 @@ export function GameUI() {
         side="left"
       />
 
-      {/* Right panel — White */}
       <PlayerPanel
         color="white"
         isActive={currentTurn === 'white' && !isGameOver && !aiThinking}
@@ -78,14 +89,13 @@ export function GameUI() {
         side="right"
       />
 
-      {/* Bottom control bar */}
       <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2">
         <Btn onClick={resetGame}>New Game</Btn>
+        <Btn onClick={undo} disabled={!canUndo}>↩ Undo</Btn>
         <Btn onClick={() => setShowSettings(s => !s)} active={showSettings}>Settings</Btn>
         <Btn onClick={() => setShowMoves(s => !s)} active={showMoves}>Moves {moveHistory.length > 0 ? `(${Math.ceil(moveHistory.length / 2)})` : ''}</Btn>
       </div>
 
-      {/* Settings panel */}
       {showSettings && (
         <SettingsPanel
           gameMode={gameMode}
@@ -94,16 +104,16 @@ export function GameUI() {
           setDifficulty={setDifficulty}
           showCoords={showCoords}
           toggleCoords={toggleCoords}
+          soundEnabled={soundEnabled}
+          toggleSound={toggleSound}
           onClose={() => setShowSettings(false)}
         />
       )}
 
-      {/* Move history */}
       {showMoves && (
         <MoveHistory moves={moveHistory} onClose={() => setShowMoves(false)} />
       )}
 
-      {/* Promotion dialog */}
       {promotionPending && (
         <PromotionDialog
           color={gameState.board[promotionPending.from.row][promotionPending.from.col].piece?.color || 'white'}
@@ -111,17 +121,14 @@ export function GameUI() {
         />
       )}
 
-      {/* Game over overlay */}
       {isGameOver && (
         <GameOverOverlay status={gameStatus} winner={winner} onReset={resetGame} />
       )}
 
-      {/* Check flash border */}
       {gameStatus === 'check' && (
         <div className="fixed inset-0 pointer-events-none z-10 rounded-none animate-pulse" style={{ boxShadow: 'inset 0 0 60px rgba(255,34,68,0.35)' }} />
       )}
 
-      {/* Hint */}
       <div className="fixed bottom-14 left-4 z-10 text-gray-700 text-[11px] leading-5 select-none">
         <div>Click piece → click destination to move</div>
         <div>Drag to orbit · Scroll to zoom</div>
@@ -130,12 +137,14 @@ export function GameUI() {
   );
 }
 
-function Btn({ children, onClick, active }: { children: React.ReactNode; onClick: () => void; active?: boolean }) {
+function Btn({ children, onClick, active, disabled }: { children: React.ReactNode; onClick: () => void; active?: boolean; disabled?: boolean }) {
   return (
     <button
       onClick={onClick}
+      disabled={disabled}
       className={`text-sm px-4 py-2 rounded-xl border transition-all backdrop-blur-md font-medium
-        ${active
+        ${disabled ? 'opacity-30 cursor-not-allowed bg-black/50 border-white/5 text-gray-600' :
+          active
           ? 'bg-purple-800/70 border-purple-400/50 text-white'
           : 'bg-black/75 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
         }`}
@@ -215,10 +224,12 @@ function PlayerPanel({ color, isActive, isAI, captured, score, opponentScore, si
   );
 }
 
-function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, showCoords, toggleCoords, onClose }: {
+function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, showCoords, toggleCoords, soundEnabled, toggleSound, onClose }: {
   gameMode: GameMode; setGameMode: (m: GameMode) => void;
   aiDifficulty: AIDifficulty; setDifficulty: (d: AIDifficulty) => void;
-  showCoords: boolean; toggleCoords: () => void; onClose: () => void;
+  showCoords: boolean; toggleCoords: () => void;
+  soundEnabled: boolean; toggleSound: () => void;
+  onClose: () => void;
 }) {
   return (
     <div className="fixed bottom-16 left-1/2 -translate-x-1/2 z-30 w-80">
@@ -255,15 +266,26 @@ function SettingsPanel({ gameMode, setGameMode, aiDifficulty, setDifficulty, sho
 
           <div className="flex items-center justify-between">
             <span className="text-xs text-gray-400">Board coordinates</span>
-            <button onClick={toggleCoords}
-              className={`w-10 h-5 rounded-full border transition-all ${showCoords ? 'bg-purple-600 border-purple-400' : 'bg-gray-800 border-gray-600'}`}
-            >
-              <span className={`block w-4 h-4 rounded-full bg-white transition-all mx-0.5 ${showCoords ? 'translate-x-5' : 'translate-x-0'}`} />
-            </button>
+            <ToggleSwitch on={showCoords} onToggle={toggleCoords} />
+          </div>
+
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-gray-400">Sound effects</span>
+            <ToggleSwitch on={soundEnabled} onToggle={toggleSound} />
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+function ToggleSwitch({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  return (
+    <button onClick={onToggle}
+      className={`w-10 h-5 rounded-full border transition-all ${on ? 'bg-purple-600 border-purple-400' : 'bg-gray-800 border-gray-600'}`}
+    >
+      <span className={`block w-4 h-4 rounded-full bg-white transition-all mx-0.5 ${on ? 'translate-x-5' : 'translate-x-0'}`} />
+    </button>
   );
 }
 
@@ -293,40 +315,53 @@ function PromotionDialog({ color, onSelect }: { color: Color; onSelect: (t: Piec
 }
 
 function MoveHistory({ moves, onClose }: { moves: import('@/game/chess-logic').Move[]; onClose: () => void }) {
-  const pairs = [];
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const pairs: { white: import('@/game/chess-logic').Move; black?: import('@/game/chess-logic').Move; num: number }[] = [];
   for (let i = 0; i < moves.length; i += 2) {
     pairs.push({ white: moves[i], black: moves[i + 1], num: Math.floor(i / 2) + 1 });
   }
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [moves.length]);
 
   function fmt(move?: import('@/game/chess-logic').Move): string {
     if (!move) return '';
     const f = 'abcdefgh';
     const r = '87654321';
     if (move.isCastling) return move.to.col > move.from.col ? 'O-O' : 'O-O-O';
-    const piece = move.piece.type !== 'pawn' ? move.piece.type[0].toUpperCase() : '';
-    return `${piece}${move.captured ? 'x' : ''}${f[move.to.col]}${r[move.to.row]}${move.isPromotion ? '=Q' : ''}`;
+    const piece = PIECE_NOTATION[move.piece.type];
+    const cap = move.captured ? 'x' : '';
+    const fromFile = move.piece.type === 'pawn' && move.captured ? f[move.from.col] : '';
+    const dest = `${f[move.to.col]}${r[move.to.row]}`;
+    const promo = move.isPromotion ? `=${PIECE_NOTATION[move.promoteTo || 'queen']}` : '';
+    return `${piece}${fromFile}${cap}${dest}${promo}`;
   }
 
   return (
-    <div className="fixed bottom-16 right-3 z-20 w-52">
-      <div className="bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl p-4 max-h-64 overflow-y-auto shadow-2xl">
+    <div className="fixed bottom-16 right-3 z-20 w-56">
+      <div className="bg-black/90 backdrop-blur-xl border border-white/10 rounded-2xl p-4 shadow-2xl">
         <div className="flex justify-between items-center mb-3">
           <span className="text-[10px] text-gray-500 uppercase tracking-wider">Move History</span>
           <button onClick={onClose} className="text-gray-600 hover:text-white text-lg leading-none">×</button>
         </div>
-        {pairs.length === 0 ? (
-          <p className="text-xs text-gray-700 italic">No moves yet</p>
-        ) : (
-          <div className="space-y-0.5">
-            {pairs.map(({ num, white, black }) => (
-              <div key={num} className="flex gap-2 text-sm font-mono">
-                <span className="text-gray-700 w-6 shrink-0">{num}.</span>
-                <span className="text-amber-300 w-14">{fmt(white)}</span>
-                <span className="text-purple-300 w-14">{fmt(black)}</span>
-              </div>
-            ))}
-          </div>
-        )}
+        <div ref={scrollRef} className="max-h-64 overflow-y-auto">
+          {pairs.length === 0 ? (
+            <p className="text-xs text-gray-700 italic">No moves yet</p>
+          ) : (
+            <div className="space-y-0.5">
+              {pairs.map(({ num, white, black }) => (
+                <div key={num} className="flex gap-2 text-sm font-mono">
+                  <span className="text-gray-700 w-6 shrink-0">{num}.</span>
+                  <span className="text-amber-300 w-16">{fmt(white)}</span>
+                  <span className="text-purple-300 w-16">{fmt(black)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );
@@ -335,7 +370,7 @@ function MoveHistory({ moves, onClose }: { moves: import('@/game/chess-logic').M
 function GameOverOverlay({ status, winner, onReset }: { status: string; winner: Color | null; onReset: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-md">
-      <div className="bg-[#0a0618] border border-purple-500/40 rounded-3xl p-10 text-center shadow-2xl max-w-xs mx-4">
+      <div className="bg-[#0a0618] border border-purple-500/40 rounded-3xl p-10 text-center shadow-2xl max-w-xs mx-4 animate-in fade-in zoom-in duration-500">
         <div className="text-7xl mb-5 animate-bounce">
           {status === 'checkmate' ? (winner === 'white' ? '♔' : '♚') : '🤝'}
         </div>

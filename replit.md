@@ -12,9 +12,14 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - AI opponent with minimax + alpha-beta pruning (Easy/Medium/Hard difficulty)
 - Game modes: Player vs Player, Player vs AI (play as White or Black)
 - Pawn promotion dialog with piece selection
-- Stunning visual effects: bloom, chromatic aberration, vignette, ambient particles, glowing pieces
-- Immersive dark fantasy environment: mystic pillars, star field, glowing ground runes
-- Interactive UI: player panels with captured pieces/score, move history, settings panel, board coordinates
+- Stunning visual effects: bloom, chromatic aberration, vignette, film grain noise, ambient particles, glowing pieces
+- Immersive dark fantasy environment: mystic pillars with energy beams, star field, glowing ground runes, nebula clouds
+- Sound system: Web Audio API procedural sounds for all game events (move, capture, check, castle, promote, game over, select, undo)
+- Animated piece movement: smooth arc interpolation when pieces move across the board
+- Capture particle effects: burst particles on piece captures
+- Undo/redo: full state history with undo support (undoes 2 moves in AI mode to revert both player + AI)
+- Enhanced board: ornate frame with corner posts, edge trim, pulsing inlay
+- Interactive UI: player panels with captured pieces/score, move history (auto-scroll, algebraic notation), settings panel, board coordinates, sound toggle
 - State managed with Zustand
 - Preview path: `/`
 

@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -8,10 +8,8 @@ export function GameEnvironment() {
       <color attach="background" args={['#06030f']} />
       <fog attach="fog" args={['#06030f', 35, 130]} />
 
-      {/* Base ambient — very low, keep the drama */}
       <ambientLight intensity={0.12} color="#1a2266" />
 
-      {/* Main golden key light with shadows */}
       <directionalLight
         position={[8, 14, 7]}
         intensity={2.8}
@@ -28,16 +26,10 @@ export function GameEnvironment() {
         shadow-bias={-0.001}
       />
 
-      {/* Purple-blue rim from behind */}
       <directionalLight position={[-7, 9, -9]} intensity={1.4} color="#8833ff" />
-
-      {/* Cyan fill — opposite side */}
       <directionalLight position={[6, 5, -7]} intensity={0.6} color="#22aacc" />
-
-      {/* Blue underlight for the board */}
       <pointLight position={[0, -1.5, 0]} intensity={2.0} color="#1133bb" distance={14} decay={2} />
 
-      {/* Overhead spotlight on the board */}
       <spotLight
         position={[0, 18, 0]}
         intensity={2.5}
@@ -50,7 +42,6 @@ export function GameEnvironment() {
         shadow-bias={-0.002}
       />
 
-      {/* Warm corner fillers */}
       <pointLight position={[-9, 7, -9]} intensity={1.2} color="#550077" distance={18} decay={2} />
       <pointLight position={[9, 7, 9]}  intensity={0.9} color="#774400" distance={18} decay={2} />
     </>
@@ -60,8 +51,8 @@ export function GameEnvironment() {
 export function StarField() {
   const starsRef = useRef<THREE.Points>(null);
 
-  const positions = (() => {
-    const count = 2500;
+  const { pos, sizes } = useMemo(() => {
+    const count = 3500;
     const pos = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
     for (let i = 0; i < count; i++) {
@@ -74,7 +65,7 @@ export function StarField() {
       sizes[i] = 0.05 + Math.random() * 0.25;
     }
     return { pos, sizes };
-  })();
+  }, []);
 
   useFrame((state) => {
     if (starsRef.current) {
@@ -86,8 +77,8 @@ export function StarField() {
   return (
     <points ref={starsRef}>
       <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions.pos, 3]} />
-        <bufferAttribute attach="attributes-size" args={[positions.sizes, 1]} />
+        <bufferAttribute attach="attributes-position" args={[pos, 3]} />
+        <bufferAttribute attach="attributes-size" args={[sizes, 1]} />
       </bufferGeometry>
       <pointsMaterial size={0.18} color="#b0b8ff" sizeAttenuation transparent opacity={0.75} depthWrite={false} />
     </points>
@@ -116,7 +107,6 @@ export function GroundPlane() {
         />
       </mesh>
 
-      {/* Rune circles */}
       {[0, 1, 2, 3, 4, 5].map(i => (
         <RuneRing key={i} index={i} />
       ))}
@@ -169,27 +159,93 @@ function MysticPillar({ position, index }: { position: [number, number, number];
 
   return (
     <group position={position}>
-      {/* Pillar shaft */}
       <mesh castShadow position={[0, 2.2, 0]}>
         <cylinderGeometry args={[0.13, 0.20, 4.4, 14]} />
         <meshStandardMaterial color="#1a0830" roughness={0.35} metalness={0.65} emissive={col} emissiveIntensity={0.18} />
       </mesh>
-      {/* Base disk */}
       <mesh position={[0, 0.05, 0]}>
         <cylinderGeometry args={[0.45, 0.52, 0.10, 16]} />
         <meshStandardMaterial color="#0d0520" roughness={0.3} metalness={0.7} emissive={col} emissiveIntensity={0.15} />
       </mesh>
-      {/* Orb */}
       <mesh ref={glowRef} position={[0, 4.6, 0]}>
         <sphereGeometry args={[0.22, 14, 10]} />
         <meshBasicMaterial color={col} />
       </mesh>
-      {/* Outer glow */}
       <mesh position={[0, 4.6, 0]}>
         <sphereGeometry args={[0.55, 10, 8]} />
         <meshBasicMaterial color={col} transparent opacity={0.14} side={THREE.BackSide} blending={THREE.AdditiveBlending} depthWrite={false} />
       </mesh>
       <pointLight ref={lightRef} position={[0, 4.6, 0]} color={col} intensity={1.2} distance={10} decay={2} />
+
+      <EnergyBeam color={col} pillarIndex={index} />
+    </group>
+  );
+}
+
+function EnergyBeam({ color, pillarIndex }: { color: string; pillarIndex: number }) {
+  const ref = useRef<THREE.Mesh>(null);
+
+  useFrame((s) => {
+    if (!ref.current) return;
+    const t = s.clock.elapsedTime;
+    const mat = ref.current.material as THREE.MeshBasicMaterial;
+    mat.opacity = 0.04 + Math.sin(t * 2 + pillarIndex * 1.5) * 0.025;
+    ref.current.scale.x = 1 + Math.sin(t * 3 + pillarIndex) * 0.15;
+    ref.current.scale.z = 1 + Math.cos(t * 3 + pillarIndex) * 0.15;
+  });
+
+  return (
+    <mesh ref={ref} position={[0, 12, 0]}>
+      <cylinderGeometry args={[0.02, 0.15, 20, 8]} />
+      <meshBasicMaterial color={color} transparent opacity={0.05} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
+  );
+}
+
+export function NebulaCloud() {
+  const groupRef = useRef<THREE.Group>(null);
+
+  const clouds = useMemo(() => {
+    const items: { pos: [number, number, number]; scale: number; color: string; speed: number }[] = [];
+    const colors = ['#220044', '#110033', '#330066', '#1a0044', '#0a0033'];
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2;
+      const r = 30 + Math.random() * 40;
+      items.push({
+        pos: [
+          Math.cos(angle) * r,
+          8 + Math.random() * 25,
+          Math.sin(angle) * r
+        ],
+        scale: 8 + Math.random() * 15,
+        color: colors[i % colors.length],
+        speed: 0.05 + Math.random() * 0.08,
+      });
+    }
+    return items;
+  }, []);
+
+  useFrame((s) => {
+    if (groupRef.current) {
+      groupRef.current.rotation.y = s.clock.elapsedTime * 0.003;
+    }
+  });
+
+  return (
+    <group ref={groupRef}>
+      {clouds.map((c, i) => (
+        <mesh key={i} position={c.pos}>
+          <sphereGeometry args={[c.scale, 8, 6]} />
+          <meshBasicMaterial
+            color={c.color}
+            transparent
+            opacity={0.035}
+            side={THREE.BackSide}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+      ))}
     </group>
   );
 }

@@ -1,15 +1,27 @@
 import { useRef, useEffect } from 'react';
-import { useThree } from '@react-three/fiber';
+import { useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
+import { useChessStore } from '@/game/store';
 
 export function CameraController() {
   const controlsRef = useRef<any>(null);
   const { camera } = useThree();
+  const { gameState } = useChessStore();
+  const breathRef = useRef(0);
 
   useEffect(() => {
     camera.position.set(0, 11, 10);
     camera.lookAt(0, 0, 0);
   }, [camera]);
+
+  useFrame((state) => {
+    breathRef.current = state.clock.elapsedTime;
+    if (controlsRef.current) {
+      const t = breathRef.current;
+      const target = controlsRef.current.target;
+      target.y = Math.sin(t * 0.3) * 0.05;
+    }
+  });
 
   return (
     <OrbitControls

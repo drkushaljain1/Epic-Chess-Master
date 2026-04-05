@@ -1,7 +1,8 @@
-import { useRef, useMemo } from 'react';
+import { useRef, useState, useEffect } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { PieceType, Color } from '@/game/chess-logic';
+import { useChessStore } from '@/game/store';
 
 interface ChessPieceProps {
   type: PieceType;
@@ -9,10 +10,10 @@ interface ChessPieceProps {
   position: [number, number, number];
   isSelected: boolean;
   isLastMove: boolean;
+  pieceId: string;
   scale?: number;
 }
 
-// Each piece is built from positioned groups (no geometry.translate mutation)
 function PawnMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
   const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
   return (
@@ -102,9 +103,7 @@ function KingMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; is
       <mesh castShadow receiveShadow position={[0, 0.27, 0]}><cylinderGeometry args={[0.24, 0.34, 0.46, 20]} />{mat}</mesh>
       <mesh castShadow receiveShadow position={[0, 0.56, 0]}><cylinderGeometry args={[0.16, 0.22, 0.12, 20]} />{mat}</mesh>
       <mesh castShadow receiveShadow position={[0, 0.69, 0]}><cylinderGeometry args={[0.26, 0.16, 0.14, 20]} />{mat}</mesh>
-      {/* Cross vertical */}
       <mesh castShadow receiveShadow position={[0, 0.92, 0]}><boxGeometry args={[0.08, 0.30, 0.08]} />{mat}</mesh>
-      {/* Cross horizontal */}
       <mesh castShadow receiveShadow position={[0, 0.97, 0]}><boxGeometry args={[0.24, 0.09, 0.09]} />{mat}</mesh>
     </group>
   );
@@ -121,24 +120,82 @@ function PieceMeshInner({ type, isWhite, isSelected, emissiveColor }: { type: Pi
   }
 }
 
-export function ChessPiece({ type, color, position, isSelected, isLastMove, scale = 1 }: ChessPieceProps) {
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+export function ChessPiece({ type, color, position, isSelected, isLastMove, pieceId, scale = 1 }: ChessPieceProps) {
   const groupRef = useRef<THREE.Group>(null);
   const glowRef = useRef<THREE.Mesh>(null);
+  const prevPos = useRef<[number, number, number]>(position);
+  const animating = useRef(false);
+  const animStart = useRef(0);
+  const animFrom = useRef<[number, number, number]>(position);
+
+  const { moveAnimation, clearAnimation } = useChessStore();
 
   const isWhite = color === 'white';
   const emissiveColor = isWhite ? '#a07040' : '#6020a0';
   const glowColor = isSelected ? '#ffdd44' : isLastMove ? '#44aaff' : isWhite ? '#ffe0a0' : '#8833ff';
 
+  useEffect(() => {
+    if (moveAnimation && moveAnimation.pieceId === pieceId) {
+      animFrom.current = moveAnimation.from;
+      animStart.current = performance.now();
+      animating.current = true;
+    }
+  }, [moveAnimation, pieceId]);
+
+  useEffect(() => {
+    const dx = Math.abs(position[0] - prevPos.current[0]);
+    const dz = Math.abs(position[2] - prevPos.current[2]);
+    if (dx > 0.01 || dz > 0.01) {
+      if (!animating.current) {
+        animFrom.current = prevPos.current;
+        animStart.current = performance.now();
+        animating.current = true;
+      }
+    }
+    prevPos.current = position;
+  }, [position]);
+
   useFrame((state) => {
     if (!groupRef.current) return;
     const t = state.clock.elapsedTime;
+    const now = performance.now();
 
-    if (isSelected) {
+    if (animating.current) {
+      const elapsed = (now - animStart.current) / 350;
+      const progress = Math.min(1, elapsed);
+      const ease = easeOutCubic(progress);
+
+      const fx = animFrom.current[0];
+      const fz = animFrom.current[2];
+      const tx = position[0];
+      const tz = position[2];
+
+      groupRef.current.position.x = fx + (tx - fx) * ease;
+      groupRef.current.position.z = fz + (tz - fz) * ease;
+
+      const arcHeight = 0.6 * Math.sin(progress * Math.PI);
+      groupRef.current.position.y = position[1] + arcHeight;
+
+      if (progress >= 1) {
+        animating.current = false;
+        groupRef.current.position.set(position[0], position[1], position[2]);
+        if (moveAnimation && moveAnimation.pieceId === pieceId) {
+          clearAnimation();
+        }
+      }
+    } else if (isSelected) {
+      groupRef.current.position.x = position[0];
+      groupRef.current.position.z = position[2];
       groupRef.current.position.y = position[1] + Math.sin(t * 3) * 0.1 + 0.18;
       groupRef.current.rotation.y = t * 1.8;
     } else {
+      groupRef.current.position.x = position[0];
+      groupRef.current.position.z = position[2];
       groupRef.current.position.y = position[1] + Math.sin(t * 1.8 + position[0] * 0.7) * 0.012;
-      // Always face white's side (positive Z)
       groupRef.current.rotation.y = color === 'black' ? Math.PI : 0;
     }
 
@@ -152,21 +209,17 @@ export function ChessPiece({ type, color, position, isSelected, isLastMove, scal
 
   return (
     <group ref={groupRef} position={position} scale={[scale, scale, scale]}>
-      {/* Ambient glow shell */}
       <mesh ref={glowRef}>
         <sphereGeometry args={[0.58, 12, 8]} />
         <meshBasicMaterial color={glowColor} transparent opacity={0.06} side={THREE.BackSide} depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
 
-      {/* Piece body */}
       <PieceMeshInner type={type} isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />
 
-      {/* Selection light */}
       {isSelected && (
         <pointLight color={glowColor} intensity={2.5} distance={2.5} decay={2} position={[0, 0.5, 0]} />
       )}
 
-      {/* Last move subtle glow */}
       {isLastMove && !isSelected && (
         <pointLight color={glowColor} intensity={0.6} distance={1.5} decay={2} position={[0, 0.3, 0]} />
       )}
