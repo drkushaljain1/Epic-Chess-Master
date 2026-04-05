@@ -97,7 +97,12 @@ const sounds: Record<SoundEvent, () => void> = {
 
 export function playSound(event: SoundEvent) {
   if (!_enabled) return;
-  try { sounds[event](); } catch {}
+  try {
+    sounds[event]();
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'NotAllowedError') return;
+    console.warn(`Sound playback failed for "${event}":`, e);
+  }
 }
 
 export function setSoundEnabled(enabled: boolean) { _enabled = enabled; }

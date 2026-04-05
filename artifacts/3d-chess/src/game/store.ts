@@ -312,21 +312,17 @@ export const useChessStore = create<ChessStore>((set, get) => ({
     let popCount = 1;
     if (gameMode !== 'pvp' && stateHistory.length >= 2) popCount = 2;
 
+    const popped = stateHistory.slice(stateHistory.length - popCount);
     const newHistory = stateHistory.slice(0, -popCount);
-    const restoredState = stateHistory[stateHistory.length - popCount];
-
-    const redoStates: GameState[] = [];
-    for (let i = stateHistory.length - popCount; i < stateHistory.length; i++) {
-      redoStates.push(stateHistory[i]);
-    }
-    redoStates.push(gameState);
+    const restoredState = popped[0];
+    const redoForward = [...popped.slice(1), gameState];
 
     const newTurnId = get().turnId + 1;
     set({
       gameState: { ...restoredState, selectedSquare: null, validMoves: [] },
       turnId: newTurnId,
       stateHistory: newHistory,
-      redoHistory: [...redoStates, ...get().redoHistory],
+      redoHistory: [...redoForward, ...get().redoHistory],
       aiThinking: false,
       lastCapturePos: null,
       promotionPending: null,
@@ -346,12 +342,9 @@ export const useChessStore = create<ChessStore>((set, get) => ({
 
     const toRestore = redoHistory.slice(0, takeCount);
     const newRedo = redoHistory.slice(takeCount);
-    const finalState = toRestore[toRestore.length - 1];
+    const finalState = toRestore[takeCount - 1];
 
-    const newHistory = [...get().stateHistory, gameState];
-    for (let i = 0; i < toRestore.length - 1; i++) {
-      newHistory.push(toRestore[i]);
-    }
+    const newHistory = [...get().stateHistory, gameState, ...toRestore.slice(0, -1)];
 
     const newTurnId = get().turnId + 1;
     set({
