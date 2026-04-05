@@ -118,9 +118,9 @@ function scheduleAIMove(get: () => ChessStore, set: (partial: Partial<ChessStore
     const { gameState: latestState } = get();
     const bestMove = getBestMove(latestState, depth);
     if (bestMove && get().turnId === currentTurnId) {
-      const capturedByAI = latestState.board[bestMove.to.row][bestMove.to.col].piece;
       const movingPiece = latestState.board[bestMove.from.row][bestMove.from.col].piece;
       const aiState = applyMove(latestState, bestMove.from, bestMove.to);
+      const hadCapture = !!aiState.lastMove?.captured;
 
       const anim: MoveAnimation | null = movingPiece ? {
         pieceId: movingPiece.id,
@@ -134,14 +134,14 @@ function scheduleAIMove(get: () => ChessStore, set: (partial: Partial<ChessStore
         gameState: aiState,
         aiThinking: false,
         turnId: currentTurnId + 1,
-        lastCapturePos: capturedByAI ? [bestMove.to.col - 3.5, 0.06, bestMove.to.row - 3.5] : null,
-        captureVersion: capturedByAI ? get().captureVersion + 1 : get().captureVersion,
+        lastCapturePos: hadCapture ? [bestMove.to.col - 3.5, 0.06, bestMove.to.row - 3.5] : null,
+        captureVersion: hadCapture ? get().captureVersion + 1 : get().captureVersion,
         stateHistory: [...get().stateHistory, latestState],
         redoHistory: [],
         moveAnimation: anim,
         lastTickTime: performance.now(),
       });
-      emitSound(aiState, !!capturedByAI);
+      emitSound(aiState, hadCapture);
     } else {
       set({ aiThinking: false });
     }
@@ -190,9 +190,9 @@ export const useChessStore = create<ChessStore>((set, get) => ({
           return;
         }
 
-        const capturedPiece = gameState.board[row][col].piece;
         const newState = applyMove(gameState, selectedSquare, { row, col });
-        const capturePos: [number, number, number] | null = capturedPiece
+        const hadCapture = !!newState.lastMove?.captured;
+        const capturePos: [number, number, number] | null = hadCapture
           ? [col - 3.5, 0.06, row - 3.5]
           : null;
 
@@ -209,7 +209,7 @@ export const useChessStore = create<ChessStore>((set, get) => ({
           gameState: newState,
           promotionPending: null,
           lastCapturePos: capturePos,
-          captureVersion: capturedPiece ? get().captureVersion + 1 : get().captureVersion,
+          captureVersion: hadCapture ? get().captureVersion + 1 : get().captureVersion,
           turnId: newTurnId,
           stateHistory: [...get().stateHistory, gameState],
           redoHistory: [],
@@ -217,7 +217,7 @@ export const useChessStore = create<ChessStore>((set, get) => ({
           timerRunning: true,
           lastTickTime: performance.now(),
         });
-        emitSound(newState, !!capturedPiece);
+        emitSound(newState, hadCapture);
         scheduleAIMove(get, set as any);
         return;
       }
@@ -255,7 +255,17 @@ export const useChessStore = create<ChessStore>((set, get) => ({
     const promotedBoard = newState.board.map(r => r.map(sq => ({ ...sq, piece: sq.piece ? { ...sq.piece } : null })));
     const p = promotedBoard[promotionPending.to.row][promotionPending.to.col].piece;
     if (p) p.type = pieceType;
-    const stateWithPromo = { ...newState, board: promotedBoard };
+    const PROMO_MAP: Record<string, string> = { queen: 'Q', rook: 'R', bishop: 'B', knight: 'N' };
+    const lastMove = newState.lastMove ? { ...newState.lastMove } : null;
+    if (lastMove && lastMove.san) {
+      lastMove.san = lastMove.san.replace(/=[QRBN]/, `=${PROMO_MAP[pieceType] || 'Q'}`);
+      lastMove.promoteTo = pieceType;
+    }
+    const updatedHistory = [...newState.moveHistory];
+    if (updatedHistory.length > 0 && lastMove) {
+      updatedHistory[updatedHistory.length - 1] = lastMove;
+    }
+    const stateWithPromo = { ...newState, board: promotedBoard, lastMove, moveHistory: updatedHistory };
 
     const newTurnId = get().turnId + 1;
     set({
