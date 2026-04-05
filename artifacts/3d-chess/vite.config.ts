@@ -32,19 +32,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
-    ...(process.env.NODE_ENV !== "production" &&
-    process.env.REPL_ID !== undefined
-      ? [
-          await import("@replit/vite-plugin-cartographer").then((m) =>
-            m.cartographer({
-              root: path.resolve(import.meta.dirname, ".."),
-            }),
-          ),
-          await import("@replit/vite-plugin-dev-banner").then((m) =>
-            m.devBanner(),
-          ),
-        ]
-      : []),
+    // NOTE: cartographer and devBanner are intentionally excluded —
+    // they inject data-component-name props that crash React Three Fiber
+    // (R3F uses non-DOM fiber nodes that can't accept HTML data attributes).
   ],
   resolve: {
     alias: {

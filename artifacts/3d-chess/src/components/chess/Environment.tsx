@@ -5,54 +5,54 @@ import * as THREE from 'three';
 export function GameEnvironment() {
   return (
     <>
-      {/* Deep space background */}
       <color attach="background" args={['#06030f']} />
-      <fog attach="fog" args={['#06030f', 30, 120]} />
+      <fog attach="fog" args={['#06030f', 35, 130]} />
 
-      {/* Dramatic lighting */}
-      <ambientLight intensity={0.15} color="#2244aa" />
+      {/* Base ambient — very low, keep the drama */}
+      <ambientLight intensity={0.12} color="#1a2266" />
 
-      {/* Main dramatic key light - golden */}
+      {/* Main golden key light with shadows */}
       <directionalLight
-        position={[8, 12, 6]}
-        intensity={2.5}
+        position={[8, 14, 7]}
+        intensity={2.8}
         color="#ffe0a0"
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
-        shadow-camera-near={0.5}
-        shadow-camera-far={50}
-        shadow-camera-left={-10}
-        shadow-camera-right={10}
-        shadow-camera-top={10}
-        shadow-camera-bottom={-10}
+        shadow-camera-near={1}
+        shadow-camera-far={60}
+        shadow-camera-left={-12}
+        shadow-camera-right={12}
+        shadow-camera-top={12}
+        shadow-camera-bottom={-12}
+        shadow-bias={-0.001}
+      />
+
+      {/* Purple-blue rim from behind */}
+      <directionalLight position={[-7, 9, -9]} intensity={1.4} color="#8833ff" />
+
+      {/* Cyan fill — opposite side */}
+      <directionalLight position={[6, 5, -7]} intensity={0.6} color="#22aacc" />
+
+      {/* Blue underlight for the board */}
+      <pointLight position={[0, -1.5, 0]} intensity={2.0} color="#1133bb" distance={14} decay={2} />
+
+      {/* Overhead spotlight on the board */}
+      <spotLight
+        position={[0, 18, 0]}
+        intensity={2.5}
+        angle={Math.PI / 7}
+        penumbra={0.6}
+        color="#ffffff"
+        castShadow
+        shadow-mapSize-width={1024}
+        shadow-mapSize-height={1024}
         shadow-bias={-0.002}
       />
 
-      {/* Purple rim light */}
-      <directionalLight
-        position={[-6, 8, -8]}
-        intensity={1.2}
-        color="#aa44ff"
-      />
-
-      {/* Blue fill from below - dramatic underlight */}
-      <pointLight position={[0, -2, 0]} intensity={1.5} color="#2244cc" distance={12} decay={2} />
-
-      {/* Atmospheric corner lights */}
-      <pointLight position={[-8, 6, -8]} intensity={1.0} color="#660088" distance={15} decay={2} />
-      <pointLight position={[8, 6, 8]} intensity={0.8} color="#884400" distance={15} decay={2} />
-
-      {/* Board highlight */}
-      <spotLight
-        position={[0, 15, 0]}
-        intensity={2.0}
-        angle={Math.PI / 6}
-        penumbra={0.5}
-        color="#ffffff"
-        target-position={[0, 0, 0]}
-        castShadow
-      />
+      {/* Warm corner fillers */}
+      <pointLight position={[-9, 7, -9]} intensity={1.2} color="#550077" distance={18} decay={2} />
+      <pointLight position={[9, 7, 9]}  intensity={0.9} color="#774400" distance={18} decay={2} />
     </>
   );
 }
@@ -61,38 +61,35 @@ export function StarField() {
   const starsRef = useRef<THREE.Points>(null);
 
   const positions = (() => {
-    const count = 2000;
+    const count = 2500;
     const pos = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      const r = 50 + Math.random() * 100;
+      const r = 60 + Math.random() * 120;
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(2 * Math.random() - 1);
-      pos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
-      pos[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
-      pos[i * 3 + 2] = r * Math.cos(phi);
+      const phi   = Math.acos(2 * Math.random() - 1);
+      pos[i * 3]   = r * Math.sin(phi) * Math.cos(theta);
+      pos[i * 3+1] = r * Math.sin(phi) * Math.sin(theta);
+      pos[i * 3+2] = r * Math.cos(phi);
+      sizes[i] = 0.05 + Math.random() * 0.25;
     }
-    return pos;
+    return { pos, sizes };
   })();
 
   useFrame((state) => {
     if (starsRef.current) {
-      starsRef.current.rotation.y = state.clock.elapsedTime * 0.005;
+      starsRef.current.rotation.y = state.clock.elapsedTime * 0.004;
+      starsRef.current.rotation.x = Math.sin(state.clock.elapsedTime * 0.003) * 0.05;
     }
   });
 
   return (
     <points ref={starsRef}>
       <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[positions, 3]} />
+        <bufferAttribute attach="attributes-position" args={[positions.pos, 3]} />
+        <bufferAttribute attach="attributes-size" args={[positions.sizes, 1]} />
       </bufferGeometry>
-      <pointsMaterial
-        size={0.15}
-        color="#aaaaff"
-        sizeAttenuation
-        transparent
-        opacity={0.8}
-        depthWrite={false}
-      />
+      <pointsMaterial size={0.18} color="#b0b8ff" sizeAttenuation transparent opacity={0.75} depthWrite={false} />
     </points>
   );
 }
@@ -103,126 +100,96 @@ export function GroundPlane() {
   useFrame((state) => {
     if (!meshRef.current) return;
     const t = state.clock.elapsedTime;
-    (meshRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.08 + Math.sin(t * 0.3) * 0.02;
+    (meshRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.06 + Math.sin(t * 0.25) * 0.02;
   });
 
   return (
     <group>
-      {/* Reflective ground */}
-      <mesh ref={meshRef} position={[0, -0.3, 0]} receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[40, 40]} />
+      <mesh ref={meshRef} position={[0, -0.32, 0]} receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[60, 60]} />
         <meshStandardMaterial
-          color="#0a0618"
-          roughness={0.1}
-          metalness={0.9}
-          emissive="#220044"
-          emissiveIntensity={0.08}
+          color="#080412"
+          roughness={0.08}
+          metalness={0.92}
+          emissive="#1a0044"
+          emissiveIntensity={0.06}
         />
       </mesh>
 
-      {/* Glowing runes on the ground */}
-      {[0, 1, 2, 3].map(i => {
-        const angle = (i / 4) * Math.PI * 2;
-        const r = 6;
-        return (
-          <RuneCircle
-            key={i}
-            position={[Math.cos(angle) * r, -0.28, Math.sin(angle) * r]}
-            rotation={i * Math.PI / 2}
-          />
-        );
-      })}
+      {/* Rune circles */}
+      {[0, 1, 2, 3, 4, 5].map(i => (
+        <RuneRing key={i} index={i} />
+      ))}
     </group>
   );
 }
 
-function RuneCircle({ position, rotation }: { position: [number, number, number]; rotation: number }) {
-  const meshRef = useRef<THREE.Mesh>(null);
+function RuneRing({ index }: { index: number }) {
+  const ref = useRef<THREE.Mesh>(null);
+  const radius = 6 + (index % 3) * 2;
+  const angle  = (index / 6) * Math.PI * 2;
+  const colors = ['#7722ff','#ff2266','#22ffcc','#ffaa22','#2266ff','#ff66aa'];
+  const col = colors[index];
 
-  useFrame((state) => {
-    if (!meshRef.current) return;
-    const t = state.clock.elapsedTime;
-    meshRef.current.rotation.z = t * 0.2 + rotation;
-    (meshRef.current.material as THREE.MeshBasicMaterial).opacity = 0.15 + Math.sin(t * 1.5 + rotation) * 0.08;
+  useFrame((s) => {
+    if (!ref.current) return;
+    const t = s.clock.elapsedTime;
+    ref.current.rotation.z = t * (0.1 + index * 0.03) * (index % 2 === 0 ? 1 : -1);
+    (ref.current.material as THREE.MeshBasicMaterial).opacity = 0.10 + Math.sin(t * 1.2 + index) * 0.05;
   });
 
   return (
-    <mesh ref={meshRef} position={position} rotation={[-Math.PI / 2, 0, rotation]}>
-      <ringGeometry args={[0.8, 1.0, 32]} />
-      <meshBasicMaterial
-        color="#8833ff"
-        transparent
-        opacity={0.15}
-        side={THREE.DoubleSide}
-        depthWrite={false}
-        blending={THREE.AdditiveBlending}
-      />
+    <mesh
+      ref={ref}
+      position={[Math.cos(angle) * radius, -0.30, Math.sin(angle) * radius]}
+      rotation={[-Math.PI / 2, 0, angle]}
+    >
+      <ringGeometry args={[0.7, 0.95, 40]} />
+      <meshBasicMaterial color={col} transparent opacity={0.10} side={THREE.DoubleSide} depthWrite={false} blending={THREE.AdditiveBlending} />
     </mesh>
   );
 }
 
 export function MysticPillars() {
-  const corners: [number, number, number][] = [
-    [-6, 0, -6],
-    [6, 0, -6],
-    [-6, 0, 6],
-    [6, 0, 6],
-  ];
-
-  return (
-    <>
-      {corners.map((pos, i) => (
-        <MysticPillar key={i} position={pos} index={i} />
-      ))}
-    </>
-  );
+  const positions: [number, number, number][] = [[-6.5, 0, -6.5],[6.5, 0, -6.5],[-6.5, 0, 6.5],[6.5, 0, 6.5]];
+  return <>{positions.map((p, i) => <MysticPillar key={i} position={p} index={i} />)}</>;
 }
 
 function MysticPillar({ position, index }: { position: [number, number, number]; index: number }) {
-  const glowRef = useRef<THREE.Mesh>(null);
+  const glowRef  = useRef<THREE.Mesh>(null);
   const lightRef = useRef<THREE.PointLight>(null);
-  const colors = ['#4422ff', '#ff2244', '#22ffaa', '#ffaa22'];
+  const colors   = ['#5533ff','#ff2255','#22ffbb','#ffbb22'];
+  const col      = colors[index];
 
-  useFrame((state) => {
-    const t = state.clock.elapsedTime + index * Math.PI * 0.5;
-    if (glowRef.current) {
-      glowRef.current.scale.setScalar(1 + Math.sin(t * 1.2) * 0.1);
-    }
-    if (lightRef.current) {
-      lightRef.current.intensity = 1.0 + Math.sin(t * 1.5) * 0.4;
-    }
+  useFrame((s) => {
+    const t = s.clock.elapsedTime + index * Math.PI * 0.5;
+    if (glowRef.current)  glowRef.current.scale.setScalar(1 + Math.sin(t * 1.1) * 0.12);
+    if (lightRef.current) lightRef.current.intensity = 1.2 + Math.sin(t * 1.4) * 0.5;
   });
 
   return (
     <group position={position}>
-      {/* Pillar */}
-      <mesh castShadow position={[0, 2, 0]}>
-        <cylinderGeometry args={[0.15, 0.2, 4, 12]} />
-        <meshStandardMaterial
-          color="#1a0830"
-          roughness={0.4}
-          metalness={0.6}
-          emissive={colors[index]}
-          emissiveIntensity={0.2}
-        />
+      {/* Pillar shaft */}
+      <mesh castShadow position={[0, 2.2, 0]}>
+        <cylinderGeometry args={[0.13, 0.20, 4.4, 14]} />
+        <meshStandardMaterial color="#1a0830" roughness={0.35} metalness={0.65} emissive={col} emissiveIntensity={0.18} />
       </mesh>
-      {/* Glowing orb atop */}
-      <mesh ref={glowRef} position={[0, 4.2, 0]}>
-        <sphereGeometry args={[0.2, 12, 8]} />
-        <meshBasicMaterial color={colors[index]} transparent opacity={0.9} />
+      {/* Base disk */}
+      <mesh position={[0, 0.05, 0]}>
+        <cylinderGeometry args={[0.45, 0.52, 0.10, 16]} />
+        <meshStandardMaterial color="#0d0520" roughness={0.3} metalness={0.7} emissive={col} emissiveIntensity={0.15} />
       </mesh>
-      <mesh position={[0, 4.2, 0]}>
-        <sphereGeometry args={[0.45, 10, 8]} />
-        <meshBasicMaterial
-          color={colors[index]}
-          transparent
-          opacity={0.15}
-          side={THREE.BackSide}
-          blending={THREE.AdditiveBlending}
-          depthWrite={false}
-        />
+      {/* Orb */}
+      <mesh ref={glowRef} position={[0, 4.6, 0]}>
+        <sphereGeometry args={[0.22, 14, 10]} />
+        <meshBasicMaterial color={col} />
       </mesh>
-      <pointLight ref={lightRef} position={[0, 4.2, 0]} color={colors[index]} intensity={1.0} distance={8} decay={2} />
+      {/* Outer glow */}
+      <mesh position={[0, 4.6, 0]}>
+        <sphereGeometry args={[0.55, 10, 8]} />
+        <meshBasicMaterial color={col} transparent opacity={0.14} side={THREE.BackSide} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </mesh>
+      <pointLight ref={lightRef} position={[0, 4.6, 0]} color={col} intensity={1.2} distance={10} decay={2} />
     </group>
   );
 }

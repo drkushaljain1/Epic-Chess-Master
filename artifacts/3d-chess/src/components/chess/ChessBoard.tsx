@@ -1,9 +1,10 @@
-import { useRef, useMemo, useCallback } from 'react';
+import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
 import { useChessStore } from '@/game/store';
 import { ChessPiece } from './ChessPiece';
+import { findKing } from '@/game/chess-logic';
 
 const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 const RANKS = ['8', '7', '6', '5', '4', '3', '2', '1'];
@@ -17,36 +18,53 @@ interface SquareProps {
   col: number;
 }
 
+const LIGHT_SQUARE = new THREE.Color('#d4b896');
+const DARK_SQUARE  = new THREE.Color('#7a4a28');
+const SELECT_COLOR = new THREE.Color('#f0c030');
+const LAST_MOVE_LIGHT = new THREE.Color('#bdd460');
+const LAST_MOVE_DARK  = new THREE.Color('#7a9c28');
+const CAPTURE_COLOR   = new THREE.Color('#e03333');
+const VALID_LIGHT     = new THREE.Color('#f5d060');
+const VALID_DARK      = new THREE.Color('#c09820');
+const HOVER_LIGHT     = new THREE.Color('#e8cca8');
+const HOVER_DARK      = new THREE.Color('#9a6040');
+const CHECK_COLOR     = new THREE.Color('#ff2244');
+
 function Square({ row, col }: SquareProps) {
   const meshRef = useRef<THREE.Mesh>(null);
   const { gameState, hoveredSquare, selectSquare, hoverSquare, clearHover } = useChessStore();
-  const { selectedSquare, validMoves, lastMove, board } = gameState;
+  const { selectedSquare, validMoves, lastMove, board, gameStatus, currentTurn } = gameState;
 
-  const isLight = (row + col) % 2 === 0;
-  const isSelected = selectedSquare?.row === row && selectedSquare?.col === col;
-  const isValidMove = validMoves.some(m => m.row === row && m.col === col);
-  const isHovered = hoveredSquare?.row === row && hoveredSquare?.col === col;
-  const isLastMoveSquare = lastMove && (
-    (lastMove.from.row === row && lastMove.from.col === col) ||
-    (lastMove.to.row === row && lastMove.to.col === col)
-  );
-  const hasPiece = !!board[row][col].piece;
+  const isLight      = (row + col) % 2 === 0;
+  const isSelected   = selectedSquare?.row === row && selectedSquare?.col === col;
+  const isValidMove  = validMoves.some(m => m.row === row && m.col === col);
+  const isHovered    = hoveredSquare?.row === row && hoveredSquare?.col === col;
+  const isLastMoveFrom = lastMove && lastMove.from.row === row && lastMove.from.col === col;
+  const isLastMoveTo   = lastMove && lastMove.to.row === row && lastMove.to.col === col;
+  const hasPiece     = !!board[row][col].piece;
 
-  const baseColor = isLight ? '#e8d5b0' : '#8b5e3c';
-  let color = baseColor;
+  // King in check highlight
+  const kingPos = (gameStatus === 'check' || gameStatus === 'checkmate')
+    ? findKing(board, currentTurn)
+    : null;
+  const isKingCheck = kingPos?.row === row && kingPos?.col === col;
 
-  if (isSelected) color = '#f5c842';
-  else if (isLastMoveSquare) color = isLight ? '#c9e070' : '#8aad3c';
-  else if (isValidMove && hasPiece) color = '#ff6666';
-  else if (isValidMove) color = '#ffdd88';
-  else if (isHovered) color = isLight ? '#f0e0c8' : '#a07050';
+  let color = isLight ? LIGHT_SQUARE : DARK_SQUARE;
+  if (isKingCheck) color = CHECK_COLOR;
+  else if (isSelected) color = SELECT_COLOR;
+  else if (isLastMoveTo || isLastMoveFrom) color = isLight ? LAST_MOVE_LIGHT : LAST_MOVE_DARK;
+  else if (isValidMove && hasPiece) color = CAPTURE_COLOR;
+  else if (isValidMove) color = isLight ? VALID_LIGHT : VALID_DARK;
+  else if (isHovered) color = isLight ? HOVER_LIGHT : HOVER_DARK;
 
   useFrame((state) => {
     if (!meshRef.current) return;
+    const mat = meshRef.current.material as THREE.MeshStandardMaterial;
     const t = state.clock.elapsedTime;
-    if (isSelected || isValidMove) {
-      (meshRef.current.material as THREE.MeshStandardMaterial).emissiveIntensity =
-        0.1 + Math.sin(t * 3) * 0.05;
+    if (isSelected || isKingCheck) {
+      mat.emissiveIntensity = 0.12 + Math.sin(t * 4) * 0.06;
+    } else if (isValidMove) {
+      mat.emissiveIntensity = 0.06 + Math.sin(t * 3) * 0.03;
     }
   });
 
@@ -61,41 +79,29 @@ function Square({ row, col }: SquareProps) {
         onPointerOver={(e) => { e.stopPropagation(); hoverSquare(row, col); }}
         onPointerOut={() => clearHover()}
       >
-        <boxGeometry args={[1, 0.12, 1]} />
+        <boxGeometry args={[1, 0.14, 1]} />
         <meshStandardMaterial
           color={color}
-          roughness={0.4}
-          metalness={0.1}
-          emissive={isSelected ? '#f5c842' : isValidMove ? '#ffaa22' : '#000000'}
-          emissiveIntensity={isSelected ? 0.3 : isValidMove ? 0.1 : 0}
+          roughness={0.38}
+          metalness={0.08}
+          emissive={isSelected ? '#f0c030' : isKingCheck ? '#ff2244' : isValidMove ? '#ffaa22' : '#000000'}
+          emissiveIntensity={isSelected ? 0.15 : isKingCheck ? 0.25 : isValidMove ? 0.06 : 0}
         />
       </mesh>
 
-      {/* Valid move indicator dot */}
+      {/* Valid move — dot for empty square */}
       {isValidMove && !hasPiece && (
-        <mesh position={[0, 0.08, 0]}>
-          <cylinderGeometry args={[0.18, 0.18, 0.04, 12]} />
-          <meshStandardMaterial
-            color="#ffdd44"
-            emissive="#ffaa00"
-            emissiveIntensity={0.6}
-            transparent
-            opacity={0.85}
-          />
+        <mesh position={[0, 0.09, 0]}>
+          <cylinderGeometry args={[0.17, 0.17, 0.03, 16]} />
+          <meshStandardMaterial color="#ffdd44" emissive="#ffaa00" emissiveIntensity={0.8} transparent opacity={0.9} />
         </mesh>
       )}
 
       {/* Capture ring */}
       {isValidMove && hasPiece && (
-        <mesh position={[0, 0.07, 0]}>
-          <torusGeometry args={[0.4, 0.06, 8, 16]} />
-          <meshStandardMaterial
-            color="#ff4444"
-            emissive="#ff0000"
-            emissiveIntensity={0.7}
-            transparent
-            opacity={0.9}
-          />
+        <mesh position={[0, 0.08, 0]}>
+          <torusGeometry args={[0.41, 0.055, 8, 20]} />
+          <meshStandardMaterial color="#ff3344" emissive="#ff0000" emissiveIntensity={0.8} transparent opacity={0.9} />
         </mesh>
       )}
     </group>
@@ -104,18 +110,18 @@ function Square({ row, col }: SquareProps) {
 
 function BoardFrame() {
   return (
-    <group>
-      {/* Board frame */}
-      <mesh receiveShadow castShadow position={[0, -0.12, 0]}>
-        <boxGeometry args={[9.2, 0.22, 9.2]} />
-        <meshStandardMaterial color="#4a2c10" roughness={0.6} metalness={0.2} />
+    <>
+      {/* Base slab */}
+      <mesh receiveShadow castShadow position={[0, -0.14, 0]}>
+        <boxGeometry args={[9.6, 0.26, 9.6]} />
+        <meshStandardMaterial color="#3a1e08" roughness={0.5} metalness={0.3} />
       </mesh>
-      {/* Border shine */}
-      <mesh position={[0, -0.04, 0]}>
-        <boxGeometry args={[9.1, 0.02, 9.1]} />
-        <meshStandardMaterial color="#7a4c20" roughness={0.3} metalness={0.5} emissive="#3a1a05" emissiveIntensity={0.2} />
+      {/* Inlay border ring */}
+      <mesh position={[0, -0.02, 0]}>
+        <boxGeometry args={[9.4, 0.04, 9.4]} />
+        <meshStandardMaterial color="#6a3418" roughness={0.25} metalness={0.6} emissive="#2a0e02" emissiveIntensity={0.3} />
       </mesh>
-    </group>
+    </>
   );
 }
 
@@ -127,26 +133,28 @@ function CoordLabels() {
     <group>
       {FILES.map((file, col) => (
         <Text
-          key={`file-${col}`}
-          position={[col - 3.5, 0.1, 4.2]}
+          key={`f-${col}`}
+          position={[col - 3.5, 0.12, 4.35]}
           rotation={[-Math.PI / 2, 0, 0]}
-          fontSize={0.22}
-          color="#c9a878"
+          fontSize={0.2}
+          color="#c9a56a"
           anchorX="center"
           anchorY="middle"
+          font={undefined}
         >
           {file}
         </Text>
       ))}
       {RANKS.map((rank, row) => (
         <Text
-          key={`rank-${row}`}
-          position={[-4.2, 0.1, row - 3.5]}
+          key={`r-${row}`}
+          position={[-4.35, 0.12, row - 3.5]}
           rotation={[-Math.PI / 2, 0, 0]}
-          fontSize={0.22}
-          color="#c9a878"
+          fontSize={0.2}
+          color="#c9a56a"
           anchorX="center"
           anchorY="middle"
+          font={undefined}
         >
           {rank}
         </Text>
@@ -160,26 +168,21 @@ export function ChessBoard() {
   const { board, selectedSquare, lastMove } = gameState;
 
   const squares = useMemo(() => {
-    const result = [];
-    for (let row = 0; row < 8; row++) {
-      for (let col = 0; col < 8; col++) {
-        result.push({ row, col });
-      }
-    }
-    return result;
+    const r = [];
+    for (let row = 0; row < 8; row++)
+      for (let col = 0; col < 8; col++)
+        r.push({ row, col });
+    return r;
   }, []);
 
   const pieces = useMemo(() => {
-    const result = [];
-    for (let row = 0; row < 8; row++) {
+    const r = [];
+    for (let row = 0; row < 8; row++)
       for (let col = 0; col < 8; col++) {
         const piece = board[row][col].piece;
-        if (piece) {
-          result.push({ piece, row, col });
-        }
+        if (piece) r.push({ piece, row, col });
       }
-    }
-    return result;
+    return r;
   }, [board]);
 
   return (
@@ -194,16 +197,13 @@ export function ChessBoard() {
       {pieces.map(({ piece, row, col }) => {
         const [x, , z] = toWorldPos(row, col);
         const isSelected = selectedSquare?.row === row && selectedSquare?.col === col;
-        const isLastMove = !!(lastMove && (
-          (lastMove.to.row === row && lastMove.to.col === col)
-        ));
-
+        const isLastMove = !!(lastMove && lastMove.to.row === row && lastMove.to.col === col);
         return (
           <ChessPiece
             key={piece.id}
             type={piece.type}
             color={piece.color}
-            position={[x, 0.06, z]}
+            position={[x, 0.07, z]}
             isSelected={isSelected}
             isLastMove={isLastMove}
           />

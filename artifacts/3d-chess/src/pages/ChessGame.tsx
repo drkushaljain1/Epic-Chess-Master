@@ -62,11 +62,6 @@ export function ChessGame() {
         </Canvas>
       </CanvasErrorBoundary>
 
-      {/* Tutorial hint */}
-      <div className="fixed bottom-4 left-4 z-20 text-gray-600 text-xs">
-        <div>Click a piece to select • Click a highlight to move</div>
-        <div>Drag to orbit • Scroll to zoom</div>
-      </div>
     </div>
   );
 }

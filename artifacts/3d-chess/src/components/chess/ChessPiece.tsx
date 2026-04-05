@@ -12,137 +12,112 @@ interface ChessPieceProps {
   scale?: number;
 }
 
-// Procedurally generated chess piece geometry
-function createPawnGeometry(): THREE.BufferGeometry[] {
-  const geoms: THREE.BufferGeometry[] = [];
-  // Base
-  geoms.push(new THREE.CylinderGeometry(0.32, 0.38, 0.08, 16));
-  // Lower body
-  const lower = new THREE.CylinderGeometry(0.22, 0.30, 0.18, 16);
-  lower.translate(0, 0.13, 0);
-  geoms.push(lower);
-  // Neck
-  const neck = new THREE.CylinderGeometry(0.12, 0.20, 0.12, 16);
-  neck.translate(0, 0.31, 0);
-  geoms.push(neck);
-  // Head
-  const head = new THREE.SphereGeometry(0.19, 16, 12);
-  head.translate(0, 0.52, 0);
-  geoms.push(head);
-  return geoms;
+// Each piece is built from positioned groups (no geometry.translate mutation)
+function PawnMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
+  const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, 0.04, 0]}><cylinderGeometry args={[0.32, 0.38, 0.08, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.13, 0]}><cylinderGeometry args={[0.22, 0.30, 0.18, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.31, 0]}><cylinderGeometry args={[0.12, 0.20, 0.12, 16]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.52, 0]}><sphereGeometry args={[0.19, 18, 12]} />{mat}</mesh>
+    </group>
+  );
 }
 
-function createRookGeometry(): THREE.BufferGeometry[] {
-  const geoms: THREE.BufferGeometry[] = [];
-  geoms.push(new THREE.CylinderGeometry(0.34, 0.40, 0.08, 16));
-  const body = new THREE.CylinderGeometry(0.26, 0.32, 0.42, 16);
-  body.translate(0, 0.25, 0);
-  geoms.push(body);
-  const top = new THREE.CylinderGeometry(0.30, 0.26, 0.10, 16);
-  top.translate(0, 0.51, 0);
-  geoms.push(top);
-  // Battlements
-  for (let i = 0; i < 4; i++) {
-    const angle = (i / 4) * Math.PI * 2;
-    const battlement = new THREE.BoxGeometry(0.10, 0.14, 0.10);
-    battlement.translate(Math.cos(angle) * 0.22, 0.63, Math.sin(angle) * 0.22);
-    geoms.push(battlement);
-  }
-  return geoms;
+function RookMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
+  const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
+  const battlements = [0, 1, 2, 3].map(i => {
+    const a = (i / 4) * Math.PI * 2;
+    return (
+      <mesh key={i} castShadow receiveShadow position={[Math.cos(a) * 0.22, 0.63, Math.sin(a) * 0.22]}>
+        <boxGeometry args={[0.10, 0.14, 0.10]} />{mat}
+      </mesh>
+    );
+  });
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, 0.04, 0]}><cylinderGeometry args={[0.34, 0.40, 0.08, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.25, 0]}><cylinderGeometry args={[0.26, 0.32, 0.42, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.51, 0]}><cylinderGeometry args={[0.30, 0.26, 0.10, 20]} />{mat}</mesh>
+      {battlements}
+    </group>
+  );
 }
 
-function createKnightGeometry(): THREE.BufferGeometry[] {
-  const geoms: THREE.BufferGeometry[] = [];
-  geoms.push(new THREE.CylinderGeometry(0.34, 0.40, 0.08, 16));
-  const body = new THREE.CylinderGeometry(0.24, 0.32, 0.38, 16);
-  body.translate(0, 0.23, 0);
-  geoms.push(body);
-  // Horse head (simplified)
-  const headBase = new THREE.BoxGeometry(0.22, 0.30, 0.36);
-  headBase.translate(0, 0.54, 0.05);
-  geoms.push(headBase);
-  const snout = new THREE.BoxGeometry(0.16, 0.16, 0.18);
-  snout.translate(0, 0.44, 0.24);
-  geoms.push(snout);
-  const ear = new THREE.ConeGeometry(0.06, 0.12, 8);
-  ear.translate(0.07, 0.72, 0);
-  geoms.push(ear);
-  return geoms;
+function KnightMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
+  const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, 0.04, 0]}><cylinderGeometry args={[0.34, 0.40, 0.08, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.23, 0]}><cylinderGeometry args={[0.24, 0.32, 0.38, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.54, 0.05]}><boxGeometry args={[0.22, 0.30, 0.36]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.44, 0.24]}><boxGeometry args={[0.16, 0.16, 0.18]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0.07, 0.72, 0]}><coneGeometry args={[0.06, 0.12, 8]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[-0.07, 0.72, 0]}><coneGeometry args={[0.06, 0.12, 8]} />{mat}</mesh>
+    </group>
+  );
 }
 
-function createBishopGeometry(): THREE.BufferGeometry[] {
-  const geoms: THREE.BufferGeometry[] = [];
-  geoms.push(new THREE.CylinderGeometry(0.34, 0.40, 0.08, 16));
-  const body = new THREE.CylinderGeometry(0.20, 0.30, 0.40, 16);
-  body.translate(0, 0.24, 0);
-  geoms.push(body);
-  const middle = new THREE.SphereGeometry(0.16, 12, 10);
-  middle.translate(0, 0.50, 0);
-  geoms.push(middle);
-  const tall = new THREE.CylinderGeometry(0.08, 0.14, 0.22, 12);
-  tall.translate(0, 0.66, 0);
-  geoms.push(tall);
-  const tip = new THREE.SphereGeometry(0.09, 10, 8);
-  tip.translate(0, 0.81, 0);
-  geoms.push(tip);
-  return geoms;
+function BishopMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
+  const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, 0.04, 0]}><cylinderGeometry args={[0.34, 0.40, 0.08, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.24, 0]}><cylinderGeometry args={[0.20, 0.30, 0.40, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.50, 0]}><sphereGeometry args={[0.16, 14, 10]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.66, 0]}><cylinderGeometry args={[0.08, 0.14, 0.22, 14]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.82, 0]}><sphereGeometry args={[0.09, 10, 8]} />{mat}</mesh>
+    </group>
+  );
 }
 
-function createQueenGeometry(): THREE.BufferGeometry[] {
-  const geoms: THREE.BufferGeometry[] = [];
-  geoms.push(new THREE.CylinderGeometry(0.36, 0.42, 0.08, 16));
-  const body = new THREE.CylinderGeometry(0.24, 0.34, 0.46, 16);
-  body.translate(0, 0.27, 0);
-  geoms.push(body);
-  const waist = new THREE.CylinderGeometry(0.16, 0.22, 0.12, 16);
-  waist.translate(0, 0.56, 0);
-  geoms.push(waist);
-  const crown = new THREE.CylinderGeometry(0.26, 0.16, 0.12, 16);
-  crown.translate(0, 0.68, 0);
-  geoms.push(crown);
-  // Crown spikes
-  for (let i = 0; i < 5; i++) {
-    const angle = (i / 5) * Math.PI * 2;
-    const spike = new THREE.ConeGeometry(0.05, 0.16, 8);
-    spike.translate(Math.cos(angle) * 0.22, 0.82, Math.sin(angle) * 0.22);
-    geoms.push(spike);
-  }
-  const orb = new THREE.SphereGeometry(0.08, 10, 8);
-  orb.translate(0, 0.82, 0);
-  geoms.push(orb);
-  return geoms;
+function QueenMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
+  const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
+  const spikes = [0, 1, 2, 3, 4].map(i => {
+    const a = (i / 5) * Math.PI * 2;
+    return (
+      <mesh key={i} castShadow receiveShadow position={[Math.cos(a) * 0.22, 0.84, Math.sin(a) * 0.22]}>
+        <coneGeometry args={[0.05, 0.18, 8]} />{mat}
+      </mesh>
+    );
+  });
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, 0.04, 0]}><cylinderGeometry args={[0.36, 0.42, 0.08, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.27, 0]}><cylinderGeometry args={[0.24, 0.34, 0.46, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.56, 0]}><cylinderGeometry args={[0.16, 0.22, 0.12, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.68, 0]}><cylinderGeometry args={[0.26, 0.16, 0.12, 20]} />{mat}</mesh>
+      {spikes}
+      <mesh castShadow receiveShadow position={[0, 0.84, 0]}><sphereGeometry args={[0.09, 12, 8]} />{mat}</mesh>
+    </group>
+  );
 }
 
-function createKingGeometry(): THREE.BufferGeometry[] {
-  const geoms: THREE.BufferGeometry[] = [];
-  geoms.push(new THREE.CylinderGeometry(0.36, 0.42, 0.08, 16));
-  const body = new THREE.CylinderGeometry(0.24, 0.34, 0.46, 16);
-  body.translate(0, 0.27, 0);
-  geoms.push(body);
-  const waist = new THREE.CylinderGeometry(0.16, 0.22, 0.12, 16);
-  waist.translate(0, 0.56, 0);
-  geoms.push(waist);
-  const crown = new THREE.CylinderGeometry(0.26, 0.16, 0.14, 16);
-  crown.translate(0, 0.69, 0);
-  geoms.push(crown);
-  // Cross
-  const crossV = new THREE.BoxGeometry(0.08, 0.28, 0.08);
-  crossV.translate(0, 0.90, 0);
-  geoms.push(crossV);
-  const crossH = new THREE.BoxGeometry(0.22, 0.08, 0.08);
-  crossH.translate(0, 0.94, 0);
-  geoms.push(crossH);
-  return geoms;
+function KingMesh({ isWhite, isSelected, emissiveColor }: { isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
+  const mat = <meshStandardMaterial color={isWhite ? '#f0e6d3' : '#1a0f2e'} emissive={isSelected ? '#ffaa00' : emissiveColor} emissiveIntensity={isSelected ? 0.7 : 0.18} roughness={isWhite ? 0.22 : 0.28} metalness={isWhite ? 0.65 : 0.75} />;
+  return (
+    <group>
+      <mesh castShadow receiveShadow position={[0, 0.04, 0]}><cylinderGeometry args={[0.36, 0.42, 0.08, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.27, 0]}><cylinderGeometry args={[0.24, 0.34, 0.46, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.56, 0]}><cylinderGeometry args={[0.16, 0.22, 0.12, 20]} />{mat}</mesh>
+      <mesh castShadow receiveShadow position={[0, 0.69, 0]}><cylinderGeometry args={[0.26, 0.16, 0.14, 20]} />{mat}</mesh>
+      {/* Cross vertical */}
+      <mesh castShadow receiveShadow position={[0, 0.92, 0]}><boxGeometry args={[0.08, 0.30, 0.08]} />{mat}</mesh>
+      {/* Cross horizontal */}
+      <mesh castShadow receiveShadow position={[0, 0.97, 0]}><boxGeometry args={[0.24, 0.09, 0.09]} />{mat}</mesh>
+    </group>
+  );
 }
 
-function getGeometries(type: PieceType): THREE.BufferGeometry[] {
+function PieceMeshInner({ type, isWhite, isSelected, emissiveColor }: { type: PieceType; isWhite: boolean; isSelected: boolean; emissiveColor: string }) {
   switch (type) {
-    case 'pawn': return createPawnGeometry();
-    case 'rook': return createRookGeometry();
-    case 'knight': return createKnightGeometry();
-    case 'bishop': return createBishopGeometry();
-    case 'queen': return createQueenGeometry();
-    case 'king': return createKingGeometry();
+    case 'pawn':   return <PawnMesh isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />;
+    case 'rook':   return <RookMesh isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />;
+    case 'knight': return <KnightMesh isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />;
+    case 'bishop': return <BishopMesh isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />;
+    case 'queen':  return <QueenMesh isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />;
+    case 'king':   return <KingMesh isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />;
   }
 }
 
@@ -150,62 +125,50 @@ export function ChessPiece({ type, color, position, isSelected, isLastMove, scal
   const groupRef = useRef<THREE.Group>(null);
   const glowRef = useRef<THREE.Mesh>(null);
 
-  const geometries = useMemo(() => getGeometries(type), [type]);
-
   const isWhite = color === 'white';
-  const baseColor = isWhite ? '#f0e6d3' : '#1a0f2e';
   const emissiveColor = isWhite ? '#a07040' : '#6020a0';
-  const glowColor = isSelected ? '#ffdd44' : isLastMove ? '#44aaff' : isWhite ? '#ffffff' : '#8833ff';
+  const glowColor = isSelected ? '#ffdd44' : isLastMove ? '#44aaff' : isWhite ? '#ffe0a0' : '#8833ff';
 
   useFrame((state) => {
     if (!groupRef.current) return;
     const t = state.clock.elapsedTime;
 
     if (isSelected) {
-      groupRef.current.position.y = position[1] + Math.sin(t * 3) * 0.08 + 0.15;
-      groupRef.current.rotation.y = t * 1.5;
+      groupRef.current.position.y = position[1] + Math.sin(t * 3) * 0.1 + 0.18;
+      groupRef.current.rotation.y = t * 1.8;
     } else {
-      groupRef.current.position.y = position[1] + Math.sin(t * 2 + position[0]) * 0.01;
-      groupRef.current.rotation.y = 0;
+      groupRef.current.position.y = position[1] + Math.sin(t * 1.8 + position[0] * 0.7) * 0.012;
+      // Always face white's side (positive Z)
+      groupRef.current.rotation.y = color === 'black' ? Math.PI : 0;
     }
 
     if (glowRef.current) {
-      const scale = 1 + Math.sin(t * 3) * 0.05;
-      glowRef.current.scale.setScalar(scale);
+      const s = 1 + Math.sin(t * 3) * 0.06;
+      glowRef.current.scale.setScalar(s);
       (glowRef.current.material as THREE.MeshBasicMaterial).opacity =
-        isSelected ? 0.25 + Math.sin(t * 4) * 0.1 : 0.08;
+        isSelected ? 0.28 + Math.sin(t * 4) * 0.1 : isLastMove ? 0.12 : 0.06;
     }
   });
 
   return (
-    <group
-      ref={groupRef}
-      position={position}
-      scale={[scale, scale, scale]}
-    >
-      {/* Glow sphere */}
+    <group ref={groupRef} position={position} scale={[scale, scale, scale]}>
+      {/* Ambient glow shell */}
       <mesh ref={glowRef}>
-        <sphereGeometry args={[0.52, 12, 8]} />
-        <meshBasicMaterial color={glowColor} transparent opacity={0.08} side={THREE.BackSide} />
+        <sphereGeometry args={[0.58, 12, 8]} />
+        <meshBasicMaterial color={glowColor} transparent opacity={0.06} side={THREE.BackSide} depthWrite={false} blending={THREE.AdditiveBlending} />
       </mesh>
 
-      {/* Piece meshes */}
-      {geometries.map((geo, i) => (
-        <mesh key={i} geometry={geo} castShadow receiveShadow>
-          <meshStandardMaterial
-            color={baseColor}
-            emissive={isSelected ? '#ffaa00' : emissiveColor}
-            emissiveIntensity={isSelected ? 0.6 : 0.15}
-            roughness={isWhite ? 0.25 : 0.3}
-            metalness={isWhite ? 0.6 : 0.7}
-            envMapIntensity={1.2}
-          />
-        </mesh>
-      ))}
+      {/* Piece body */}
+      <PieceMeshInner type={type} isWhite={isWhite} isSelected={isSelected} emissiveColor={emissiveColor} />
 
-      {/* Point light for selected pieces */}
+      {/* Selection light */}
       {isSelected && (
-        <pointLight color={glowColor} intensity={1.5} distance={2} decay={2} />
+        <pointLight color={glowColor} intensity={2.5} distance={2.5} decay={2} position={[0, 0.5, 0]} />
+      )}
+
+      {/* Last move subtle glow */}
+      {isLastMove && !isSelected && (
+        <pointLight color={glowColor} intensity={0.6} distance={1.5} decay={2} position={[0, 0.3, 0]} />
       )}
     </group>
   );

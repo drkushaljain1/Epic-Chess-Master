@@ -9,11 +9,18 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 ### Epic 3D Chess (`artifacts/3d-chess`)
 - Full 3D chess game built with React Three Fiber, @react-three/drei, and postprocessing
 - Complete chess logic: all piece movements, castling, en passant, check/checkmate/stalemate detection
+- AI opponent with minimax + alpha-beta pruning (Easy/Medium/Hard difficulty)
+- Game modes: Player vs Player, Player vs AI (play as White or Black)
+- Pawn promotion dialog with piece selection
 - Stunning visual effects: bloom, chromatic aberration, vignette, ambient particles, glowing pieces
 - Immersive dark fantasy environment: mystic pillars, star field, glowing ground runes
-- Interactive UI: player panels, move history, coordinate labels, game status
+- Interactive UI: player panels with captured pieces/score, move history, settings panel, board coordinates
 - State managed with Zustand
 - Preview path: `/`
+
+**CRITICAL**: `@replit/vite-plugin-cartographer` and `@replit/vite-plugin-dev-banner` MUST NOT be used — they inject `data-component-name` HTML attributes onto R3F fiber nodes, which are Three.js objects (not DOM elements), causing `Cannot convert undefined or null to object` crash.
+
+**Chess piece architecture**: All piece geometry uses child `<group position={...}>` with inline geometry — never `geometry.translate()` (geometry mutation causes re-render bugs in React).
 
 ## Stack
 
