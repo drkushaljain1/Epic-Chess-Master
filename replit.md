@@ -4,6 +4,17 @@
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
+## Artifacts
+
+### Epic 3D Chess (`artifacts/3d-chess`)
+- Full 3D chess game built with React Three Fiber, @react-three/drei, and postprocessing
+- Complete chess logic: all piece movements, castling, en passant, check/checkmate/stalemate detection
+- Stunning visual effects: bloom, chromatic aberration, vignette, ambient particles, glowing pieces
+- Immersive dark fantasy environment: mystic pillars, star field, glowing ground runes
+- Interactive UI: player panels, move history, coordinate labels, game status
+- State managed with Zustand
+- Preview path: `/`
+
 ## Stack
 
 - **Monorepo tool**: pnpm workspaces
